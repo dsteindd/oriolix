@@ -21,7 +21,7 @@ type MapInputProps = {
 
 export function MapInput({marker, onSelect}: MapInputProps) {
     return (
-        <MapContainer className="mb-3" center={dresden} zoom={13} style={{width: '100%', height: '50vh'}}>
+        <MapContainer center={dresden} zoom={13} style={{width: '100%', height: '40vh', borderRadius: 8}}>
             <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"

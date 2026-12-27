@@ -7,7 +7,8 @@ import type {Project, ProjectInput, ProjectLabels, Share} from '../models/projec
 import type {SessionUser, User} from '../models/session';
 import type {SpectrogramSize} from '../models/spectrogram';
 import type {SystemStatus} from '../models/status';
-import {baseQuery, setAntiforgeryToken} from './base-query';
+import {type ApiError, baseQuery, setAntiforgeryToken} from './base-query';
+import {type OnProgress, upload} from './upload';
 
 type FileKey = {projectId: string; fileId: string};
 
@@ -78,12 +79,16 @@ export const api = createApi({
             query: ({projectId, fileId}) => `projects/${projectId}/files/${fileId}`,
             providesTags: ['File']
         }),
-        addFile: build.mutation<void, AudioFileInput & {projectId: string}>({
-            query: ({projectId, content, latitude, longitude, startedOn}) => ({
-                url: `projects/${projectId}/files`,
-                method: 'POST',
-                body: toFormData({file: content, latitude, longitude, startedOn: startedOn?.toISOString()})
-            }),
+        addFile: build.mutation<null, AudioFileInput & {projectId: string; onProgress?: OnProgress}>({
+            queryFn: async ({projectId, content, latitude, longitude, startedOn, onProgress}) => {
+                const form = toFormData({file: content, latitude, longitude, startedOn: startedOn?.toISOString()});
+                try {
+                    await upload(`/api/projects/${projectId}/files`, form, onProgress);
+                    return {data: null};
+                } catch (error) {
+                    return {error: error as ApiError};
+                }
+            },
             invalidatesTags: ['File']
         }),
         deleteFile: build.mutation<void, string>({

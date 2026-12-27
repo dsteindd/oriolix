@@ -47,7 +47,7 @@ export function ColorsMenu({value, onChange}: ColorsMenuProps) {
                         </ButtonBase>
                     ))}
                     <Typography variant="subtitle2" sx={{mt: 2}}>Contrast</Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="textSecondary">
                         Move the left end to hide quiet noise, and the right end to bring out faint sounds.
                     </Typography>
                     <Box sx={{px: 1}}>

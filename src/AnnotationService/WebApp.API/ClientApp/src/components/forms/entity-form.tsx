@@ -1,6 +1,6 @@
+import {Alert, Button, Paper, Stack} from '@mui/material';
 import {Formik, type FormikValues} from 'formik';
 import type {ReactNode} from 'react';
-import {Alert, Button, Col, Form, Row, Spinner} from 'react-bootstrap';
 import type {Schema} from 'yup';
 import {errorMessage} from '../../services/base-query';
 
@@ -9,11 +9,16 @@ type EntityFormProps<T> = {
     schema: Schema;
     /** Errors that it throws are shown above the button. */
     onSubmit: (values: T) => Promise<unknown>;
+    submitLabel?: string | ((values: T) => string);
     children: ReactNode;
+    /** Without a surface of its own, for example in a dialog. */
+    isPlain?: boolean;
 };
 
 /** A validated form with a submit button. Its fields come from form-fields.tsx. */
-export function EntityForm<T extends FormikValues>({initialValues, schema, onSubmit, children}: EntityFormProps<T>) {
+export function EntityForm<T extends FormikValues>({
+    initialValues, schema, onSubmit, submitLabel = 'Save', children, isPlain = false
+}: EntityFormProps<T>) {
     return (
         <Formik
             validateOnMount
@@ -28,18 +33,28 @@ export function EntityForm<T extends FormikValues>({initialValues, schema, onSub
                 }
             }}
         >
-            {({handleSubmit, isSubmitting, isValid, status}) => (
-                <Form noValidate onSubmit={handleSubmit}>
-                    {children}
-                    <Row>
-                        <Col md="4" className="d-grid">
-                            {status && <Alert variant="danger">{status}</Alert>}
-                            <Button className="mb-3" type="submit" disabled={isSubmitting || !isValid}>
-                                {isSubmitting ? <Spinner animation="grow" size="sm" aria-label="Submitting"/> : 'Submit'}
-                            </Button>
-                        </Col>
-                    </Row>
-                </Form>
+            {({handleSubmit, isSubmitting, isValid, status, values}) => (
+                <Paper
+                    component="form"
+                    noValidate
+                    onSubmit={handleSubmit}
+                    elevation={0}
+                    sx={isPlain ? {bgcolor: 'transparent', pt: 1} : {p: {xs: 2, sm: 3}}}
+                >
+                    <Stack spacing={2.5}>
+                        {children}
+                        {status && <Alert severity="error">{status}</Alert>}
+                        <Button
+                            type="submit"
+                            variant="contained"
+                            loading={isSubmitting}
+                            disabled={isSubmitting || !isValid}
+                            sx={{alignSelf: 'start', minWidth: 120}}
+                        >
+                            {typeof submitLabel === 'string' ? submitLabel : submitLabel(values)}
+                        </Button>
+                    </Stack>
+                </Paper>
             )}
         </Formik>
     );

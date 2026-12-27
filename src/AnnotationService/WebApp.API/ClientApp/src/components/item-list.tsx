@@ -1,16 +1,15 @@
 import {
     Avatar, Divider, IconButton, LinearProgress, List, ListItem, ListItemAvatar, ListItemButton, ListItemIcon,
-    ListItemText, ListSubheader, Menu, MenuItem
+    ListItemText, Menu, MenuItem, Paper
 } from '@mui/material';
 import {type PropsWithChildren, type ReactNode, useState} from 'react';
-import {MdMenu} from 'react-icons/md';
-import {colors} from '../settings';
+import {MdMoreVert} from 'react-icons/md';
 
-export function ItemList({title, children}: PropsWithChildren<{title: string}>) {
+export function ItemList({children}: PropsWithChildren) {
     return (
-        <List sx={{width: '100%', backgroundColor: 'background.paper'}} subheader={<ListSubheader>{title}</ListSubheader>}>
-            {children}
-        </List>
+        <Paper elevation={0} sx={{overflow: 'hidden', '& li[role=separator]:last-of-type': {display: 'none'}}}>
+            <List disablePadding>{children}</List>
+        </Paper>
     );
 }
 
@@ -31,21 +30,21 @@ export function Item({icon, primary, secondary, onClick, disabled, busy, action}
     const content = (
         <>
             <ListItemAvatar>
-                <Avatar sx={{width: 36, height: 36, backgroundColor: colors.primary}}>{icon}</Avatar>
+                <Avatar sx={{width: 36, height: 36, bgcolor: 'action.selected', color: 'primary.main'}}>{icon}</Avatar>
             </ListItemAvatar>
-            <ListItemText primary={primary} secondary={secondary}/>
+            <ListItemText primary={primary} secondary={secondary} sx={{overflowWrap: 'anywhere'}}/>
         </>
     );
 
     return (
         <>
-            <ListItem alignItems="flex-start" secondaryAction={action}>
+            <ListItem disablePadding={onClick !== undefined} secondaryAction={action}>
                 {onClick
                     ? <ListItemButton disabled={disabled} onClick={onClick}>{content}</ListItemButton>
                     : content}
             </ListItem>
             {busy && <LinearProgress aria-label={`${primary} is being processed`}/>}
-            <Divider component="li"/>
+            <Divider component="li" role="separator"/>
         </>
     );
 }
@@ -74,7 +73,7 @@ export function ItemMenu({label, entries, disabled}: ItemMenuProps) {
                 disabled={disabled}
                 onClick={event => setAnchor(event.currentTarget)}
             >
-                <MdMenu/>
+                <MdMoreVert/>
             </IconButton>
             <Menu anchorEl={anchor} open={anchor !== null} onClose={close}>
                 {entries.map(entry => {

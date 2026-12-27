@@ -3,29 +3,35 @@ import {MdDelete, MdDownload, MdEdit, MdOutlineCollections, MdShare} from 'react
 import {useNavigate} from 'react-router';
 import {ConfirmDeletion} from '../../components/confirm-deletion';
 import {useReportErrors} from '../../components/error-toast';
-import {Item, ItemList, ItemMenu} from '../../components/item-list';
+import {Item, ItemMenu} from '../../components/item-list';
+import {byText, type Listing} from '../../components/listing';
 import {Overview} from '../../components/overview';
 import type {Project} from '../../models/project';
 import {useDeleteProjectMutation, useGetProjectsQuery} from '../../services/api';
 import {downloads} from '../../services/urls';
 import {ShareDialog} from './share-dialog';
 
+const listing: Listing<Project> = {
+    textOf: ({name, description, ownerName}) => [name, description, ownerName].join(' '),
+    sortings: {
+        name: {label: 'Name', compare: byText(({name}) => name)},
+        owner: {label: 'Owned first', compare: (a, b) => Number(b.isOwner) - Number(a.isOwner)}
+    }
+};
+
 export function ProjectOverview() {
     const projects = useGetProjectsQuery();
 
     return (
         <Overview
+            title="Projects"
             query={projects}
+            listing={listing}
             addLabel="Add Project"
             addPath="/add-project"
-            emptyText="Looks like you don't have any projects yet. Start by adding a new one..."
-        >
-            {items => (
-                <ItemList title="Projects">
-                    {items.map(project => <ProjectItem key={project.id} project={project}/>)}
-                </ItemList>
-            )}
-        </Overview>
+            emptyText="A project holds your recordings and the labels for them. Start by adding one."
+            renderItem={project => <ProjectItem key={project.id} project={project}/>}
+        />
     );
 }
 

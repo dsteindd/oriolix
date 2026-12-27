@@ -1,7 +1,7 @@
 @using Microsoft.AspNetCore.Mvc.ViewEngines
 @inject ICompositeViewEngine Engine
 <!DOCTYPE html>
-<html>
+<html lang="en" data-bs-theme="dark">
 <head>
     <meta charset="utf-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
@@ -13,17 +13,9 @@
 </head>
 <body>
 <header>
-    <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-dark bg-tu-dresden border-bottom 
-        box-shadow 
-        mb-3">
-        <div class="container">
-            <a class="navbar-brand" href="~/">
-                Oriolix
-                @* <img *@
-                @*     class="navbar-icon" *@
-                @*     src="~/TUD_Logo_weiss_228.png" *@
-                @*     alt="Technische Universität Dresden Icon"/> *@
-            </a>
+    <nav class="navbar navbar-expand-sm site-navigation">
+        <div class="container-fluid p-0">
+            <a class="navbar-brand" href="~/">Oriolix</a>
 
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
                     aria-expanded="false" aria-label="Toggle navigation">
@@ -48,48 +40,18 @@
     </nav>
 </header>
 
-<div class="container">
+<div class="container site-content">
     <partial name="_CookieConsentPartial" optional/>
     <main role="main" class="pb-1">
         @RenderBody()
     </main>
 </div>
-<footer class="footer border-top pl-3 text-muted">
-    <div class="container">
-        @{
-            var foundPrivacy = Url.Page("/Privacy", new { area = "" });
-            var foundToS = Url.Page("/ToS", new { area = "" });
-            var foundImpressum = Url.Page("/Impressum", new { area = "" });
-            var foundCookiePolicy = Url.Page("/CookiePolicy", new { area = "" });
-        }
-        <ul class="breadcrumb">
-            @if (foundPrivacy != null)
-            {
-                <li>
-                    <a asp-area="" asp-page="/Privacy">Privacy</a>
-                </li>
-            }
-            @if (foundToS != null)
-            {
-                <li>
-                    <a asp-area="" asp-page="/ToS">Terms of Service</a>
-                </li>
-            }
-            @if (foundImpressum != null)
-            {
-                <li>
-                    <a asp-area="" asp-page="/Impressum">Impressum</a>
-                </li>
-            }
-            @if (foundCookiePolicy != null)
-            {
-                <li>
-                    <a asp-area="" asp-page="/CookiePolicy">Cookies</a>
-                </li>
-            }
-        </ul>
-        &copy; 2022 - Oriolix
-    </div>
+<footer class="site-footer">
+    <span>&copy; 2022 - Oriolix</span>
+    <a asp-area="" asp-page="/Privacy">Privacy</a>
+    <a asp-area="" asp-page="/ToS">Terms of Service</a>
+    <a asp-area="" asp-page="/Impressum">Impressum</a>
+    <a asp-area="" asp-page="/CookiePolicy">Cookies</a>
 </footer>
 
 <script src="~/Identity/lib/jquery/dist/jquery.min.js"></script>

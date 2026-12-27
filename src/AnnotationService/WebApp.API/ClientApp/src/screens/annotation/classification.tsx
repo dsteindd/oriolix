@@ -137,7 +137,7 @@ export function ClassificationPanel({
                     renderItem={classification => (
                         <Box sx={{minWidth: 0}}>
                             <Typography variant="body2" noWrap>{describe(classification)}</Typography>
-                            <Typography variant="caption" component="div" color="text.secondary">
+                            <Typography variant="caption" component="div" color="textSecondary">
                                 {formatTime(classification.fromTime)} – {formatTime(classification.toTime)}
                             </Typography>
                         </Box>

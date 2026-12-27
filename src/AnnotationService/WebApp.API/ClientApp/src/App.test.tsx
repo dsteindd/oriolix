@@ -58,7 +58,7 @@ it('lists projects and offers their owner to manage them', async () => {
         .toBe('/api/projects/p1/annotations/download');
 
     await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}));
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Confirm Deletion'}));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Delete'}));
     await waitFor(() => expect(writes).toEqual([{method: 'DELETE', path: '/api/projects/p1', body: undefined}]));
 });
 
@@ -73,7 +73,7 @@ it('validates and edits a project', async () => {
     expect(await screen.findByText(/at least 5 characters/)).toBeTruthy();
 
     await userEvent.type(name, 's 2026');
-    await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toMatchObject({
         method: 'PUT',
@@ -87,12 +87,12 @@ it('adds a label set from labels that were typed in', async () => {
     open('/add-label-set');
     await userEvent.type(await screen.findByLabelText('Label Set Name'), 'Songbirds');
     await userEvent.type(screen.getByLabelText('Label Set Description'), 'Birds that sing');
-    await userEvent.click(screen.getByLabelText('Manual Label Entry'));
+    await userEvent.click(screen.getByRole('button', {name: 'Type them in'}));
     await userEvent.type(screen.getByLabelText('Label Name'), 'Turdus merula');
     await userEvent.type(screen.getByLabelText('Label Alternative Name'), 'Amsel{Enter}');
     expect(writes).toEqual([]);
 
-    await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
     await waitFor(() => expect(writes[0]?.body).toEqual({
         name: 'Songbirds',
         description: 'Birds that sing',

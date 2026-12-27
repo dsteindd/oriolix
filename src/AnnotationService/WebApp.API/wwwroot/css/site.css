@@ -1,144 +1,211 @@
-/* Please see documentation at https://docs.microsoft.com/aspnet/core/client-side/bundling-and-minification\
-for details on configuring this project to bundle and minify static web assets. */
+/* The account pages look like the rest of the application, whose colors are in ClientApp/src/theme.ts. */
 
-.bg-tu-dresden {
-    background-color: #002557;
+[data-bs-theme=dark] {
+    --bs-body-bg: #0c111b;
+    --bs-body-color: #fff;
+    --bs-body-font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+    --bs-border-color: rgba(255, 255, 255, 0.1);
+    --bs-border-radius: 8px;
+    --bs-border-radius-lg: 8px;
+    --bs-secondary-color: rgba(255, 255, 255, 0.7);
+    --bs-link-color: #f5b82e;
+    --bs-link-color-rgb: 245, 184, 46;
+    --bs-link-hover-color: #ffcf66;
+    --bs-link-hover-color-rgb: 255, 207, 102;
+    --bs-danger-rgb: 244, 67, 54;
+    color-scheme: dark;
 }
 
-.btn-primary {
-    background-color: #274275;
-}
-
-.btn-success {
-    background-color: #00893a;
-    border-color: #00893a;
-}
-
-.btn-primary:hover {
-    background-color: #274275DD;
-}
-
-.form-floating {
-    margin: 10px 0;
-}
-
-a.navbar-brand {
-    white-space: normal;
-    text-align: center;
-    word-break: break-all;
-}
-
-.navbar-icon {
-    height: 50px;
-    float: right;
-    margin: 12px;
-}
-
-a {
-    color: #0077cc;
-}
-
-.form-control:focus {
-    border-color: #0077cc;
-    box-shadow: 0 0 0 0.2rem #0077cc;
-}
-
-
-/*.btn-primary {*/
-/*  color: #fff;*/
-/*  background-color: #1b6ec2;*/
-/*  border-color: #1861ac;*/
-/*}*/
-
-.nav-pills .nav-link.active, .nav-pills .show > .nav-link {
-    color: #fff;
-    background-color: #1b6ec2;
-    border-color: #1861ac;
-}
-
-.btn-link.nav-link:focus {
-    outline: black auto 1px;
-}
-
-html {
-    font-size: 14px;
-}
-
-@media (min-width: 768px) {
-    html {
-        font-size: 16px;
-    }
-}
-
-.container {
-    max-width: 960px;
-}
-
-.ul.breadcrumb {
-    list-style: none;
-    background-color: #eee;
-}
-
-/* Display list items side by side */
-ul.breadcrumb li {
-    display: inline;
-    font-size: 14px;
-}
-
-/* Add a slash symbol (/) before/behind each list item */
-ul.breadcrumb li + li:before {
-    padding: 4px;
-    color: black;
-    content: "/\00a0";
-}
-
-/* Add a color to all links inside the list */
-ul.breadcrumb li a {
-    color: #0275d8;
-    text-decoration: none;
-}
-
-/* Add a color on mouse-over */
-ul.breadcrumb li a:hover {
-    color: #01447e;
-    text-decoration: underline;
-}
-
-.pricing-header {
-    max-width: 700px;
-}
-
-.border-top {
-    border-top: 1px solid #e5e5e5;
-}
-
-.border-bottom {
-    border-bottom: 1px solid #e5e5e5;
-}
-
-.box-shadow {
-    box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .05);
-}
-
-button.accept-policy {
-    font-size: 1rem;
-    line-height: inherit;
-}
-
-html {
-    position: relative;
-    min-height: 100%;
+/* Bootstrap leaves this to the libraries that come with it. */
+html,
+html body {
+    min-height: 100vh;
+    margin: 0;
 }
 
 body {
-    margin-bottom: 120px;
+    display: flex;
+    flex-direction: column;
 }
 
-.footer {
-    position: absolute;
-    bottom: 0;
+.site-navigation {
+    min-height: 52px;
+    padding: 0 12px;
+    background-color: #161d2b;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.site-navigation .navbar-brand {
+    padding: 8px;
+    color: #f5b82e;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.site-navigation .nav-link {
+    padding: 6px 12px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.site-content {
+    flex: 1;
+    max-width: 960px;
+    padding-top: 24px;
+    padding-bottom: 24px;
+}
+
+h1, h2, h3 {
+    font-weight: 600;
+}
+
+h1 {
+    font-size: 24px;
+}
+
+h2 {
+    font-size: 21px;
+}
+
+h3 {
+    font-size: 17px;
+}
+
+/* All forms for signing in and registering are in such a column. */
+main > .row > .col-md-4 {
     width: 100%;
-    overflow: scroll;
-    white-space: nowrap;
-    line-height: 40px;
+    max-width: 440px;
+}
+
+main form {
+    padding: 24px;
+    background-color: #161d2b;
+    border-radius: 8px;
+}
+
+main form > hr {
+    display: none;
+}
+
+.form-floating {
+    margin: 0 0 16px;
+}
+
+.form-control,
+.form-select {
+    background-color: transparent;
+    border-color: rgba(255, 255, 255, 0.23);
+}
+
+.form-control:focus,
+.form-check-input:focus {
+    background-color: transparent;
+    border-color: #f5b82e;
+    box-shadow: 0 0 0 1px #f5b82e;
+}
+
+.form-control option {
+    background-color: #161d2b;
+}
+
+/* Bootstrap paints the background of the page behind the label. */
+.form-floating > label::after {
+    background-color: transparent !important;
+}
+
+/* These hints would cover the label. */
+.form-floating > .form-control:not(:focus)::placeholder {
+    color: transparent;
+}
+
+.form-check-input {
+    border-color: rgba(255, 255, 255, 0.5);
+}
+
+#login-submit {
+    margin: 8px 0 20px;
+}
+
+#account p:last-child {
+    margin-bottom: 0;
+}
+
+#cookieConsent {
+    color: inherit;
+    background-color: #161d2b;
+    border-color: var(--bs-border-color);
+}
+
+.form-check-input:checked {
+    background-color: #f5b82e;
+    border-color: #f5b82e;
+}
+
+.btn {
+    --bs-btn-font-weight: 600;
+}
+
+.btn-lg {
+    --bs-btn-font-size: 16px;
+}
+
+.btn-primary {
+    --bs-btn-color: rgba(0, 0, 0, 0.87);
+    --bs-btn-bg: #f5b82e;
+    --bs-btn-border-color: #f5b82e;
+    --bs-btn-hover-color: rgba(0, 0, 0, 0.87);
+    --bs-btn-hover-bg: #ffcf66;
+    --bs-btn-hover-border-color: #ffcf66;
+    --bs-btn-active-color: rgba(0, 0, 0, 0.87);
+    --bs-btn-active-bg: #ffcf66;
+    --bs-btn-active-border-color: #ffcf66;
+    --bs-btn-disabled-color: rgba(0, 0, 0, 0.87);
+    --bs-btn-disabled-bg: #f5b82e;
+    --bs-btn-disabled-border-color: #f5b82e;
+}
+
+.btn:focus-visible,
+.btn:focus,
+.btn:active:focus {
+    box-shadow: 0 0 0 2px #0c111b, 0 0 0 4px #f5b82e;
+}
+
+.nav-pills {
+    --bs-nav-link-color: rgba(255, 255, 255, 0.7);
+    --bs-nav-link-hover-color: #fff;
+    --bs-nav-pills-link-active-color: #fff;
+    --bs-nav-pills-link-active-bg: rgba(255, 255, 255, 0.16);
+}
+
+button.accept-policy {
+    margin-left: 8px;
+    padding: 2px 12px;
+    color: rgba(0, 0, 0, 0.87);
+    background-color: #f5b82e;
+    border: 0;
+    border-radius: 8px;
+}
+
+/* Cameras need the light border around the code. */
+#qrCode {
+    width: fit-content;
+    margin-bottom: 16px;
+    padding: 12px;
+    background-color: #fff;
+}
+
+.site-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    justify-content: center;
+    padding: 12px;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 13px;
+    border-top: 1px solid var(--bs-border-color);
+}
+
+.site-footer a:not(:hover) {
+    color: inherit;
+    text-decoration: none;
 }

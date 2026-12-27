@@ -3,27 +3,30 @@ import {MdDelete, MdEdit, MdOutlineLoyalty} from 'react-icons/md';
 import {useNavigate} from 'react-router';
 import {ConfirmDeletion} from '../../components/confirm-deletion';
 import {useReportErrors} from '../../components/error-toast';
-import {Item, ItemList, ItemMenu} from '../../components/item-list';
+import {Item, ItemMenu} from '../../components/item-list';
+import {type Listing} from '../../components/listing';
 import {Overview} from '../../components/overview';
 import type {Network} from '../../models/network';
 import {useDeleteNetworkMutation, useGetNetworksQuery} from '../../services/api';
+
+const listing: Listing<Network> = {
+    textOf: ({name, description}) => [name, description].join(' '),
+    sortings: {name: {label: 'Name'}}
+};
 
 export function NetworkOverview() {
     const networks = useGetNetworksQuery();
 
     return (
         <Overview
+            title="Networks"
             query={networks}
-            addLabel="Add Network Model"
+            listing={listing}
+            addLabel="Add Network"
             addPath="/networks/add"
-            emptyText="Looks like you don't have any usable network models yet. Start by adding a new one..."
-        >
-            {items => (
-                <ItemList title="Networks">
-                    {items.map(network => <NetworkItem key={network.id} network={network}/>)}
-                </ItemList>
-            )}
-        </Overview>
+            emptyText="There are no networks yet that you can use. Start by adding one."
+            renderItem={network => <NetworkItem key={network.id} network={network}/>}
+        />
     );
 }
 

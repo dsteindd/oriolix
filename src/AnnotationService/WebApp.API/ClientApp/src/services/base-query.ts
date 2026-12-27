@@ -1,4 +1,4 @@
-import {type BaseQueryFn, fetchBaseQuery, type FetchArgs, type FetchBaseQueryError} from '@reduxjs/toolkit/query';
+import {type BaseQueryFn, fetchBaseQuery, type FetchArgs} from '@reduxjs/toolkit/query';
 
 export type ApiError = {
     /** Missing if there was no answer at all. */
@@ -13,10 +13,17 @@ export function setAntiforgeryToken(token: string) {
     antiforgeryToken = token;
 }
 
+/** Read methods do not need them. */
+export function antiforgeryHeaders(): Record<string, string> {
+    return antiforgeryToken ? {'X-XSRF-TOKEN': antiforgeryToken} : {};
+}
+
 const fetchApi = fetchBaseQuery({
     baseUrl: new URL('/api', window.location.origin).href,
     prepareHeaders: (headers, {type}) => {
-        if (type === 'mutation' && antiforgeryToken) headers.set('X-XSRF-TOKEN', antiforgeryToken);
+        if (type === 'mutation') {
+            for (const [name, value] of Object.entries(antiforgeryHeaders())) headers.set(name, value);
+        }
         return headers;
     }
 });
@@ -32,14 +39,15 @@ export const baseQuery: BaseQueryFn<string | FetchArgs, unknown, ApiError> = asy
             status: typeof status === 'number' ? status : 'originalStatus' in result.error
                 ? result.error.originalStatus
                 : undefined,
-            message: messageOf(result.error)
+            message: status === 'FETCH_ERROR' || status === 'TIMEOUT_ERROR'
+                ? 'The server could not be reached.'
+                : messageOf(result.error.data)
         }
     };
 };
 
-function messageOf({status, data}: FetchBaseQueryError): string {
-    if (status === 'FETCH_ERROR' || status === 'TIMEOUT_ERROR') return 'The server could not be reached.';
-
+/** The reason that the backend gives in its answer. */
+export function messageOf(data: unknown): string {
     // Business rules send a list of errors, invalid requests a list per field.
     const problem = data as {errors?: string[] | Record<string, string[]>; detail?: string; title?: string} | null;
     const errors = Object.values(problem?.errors ?? {}).flat();

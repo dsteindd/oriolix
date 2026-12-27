@@ -1,6 +1,5 @@
-import {Box, Tab, Tabs, ThemeProvider} from '@mui/material';
+import {Box, Container, Tab, Tabs, Typography} from '@mui/material';
 import {useCallback, useMemo, useRef, useState} from 'react';
-import {Container} from 'react-bootstrap';
 import {useParams} from 'react-router';
 import {QueryResult} from '../../components/query-result';
 import {type Hotkeys, useHotkeys} from '../../hooks/use-hotkeys';
@@ -18,10 +17,10 @@ import {ColorFilter, colorFilter, type ColorMapName, colorMaps, type Levels} fro
 import {ColorsMenu} from './colors-menu';
 import {ControlBar} from './control-bar';
 import {HelpDialog} from './help-dialog';
+import {labelColor} from './label-color';
 import {LabelSelect} from './label-select';
 import {Overview} from './overview';
 import {Spectrogram} from './spectrogram';
-import {labelColor, workspaceTheme} from './theme';
 import {ToolRail} from './tool-rail';
 import {type Tool, toolEntries, tools} from './tools';
 import {useAnnotations, useLabelIndex} from './use-annotations';
@@ -38,22 +37,20 @@ export default function AnnotationScreen() {
 
     if (isReady) {
         return (
-            <ThemeProvider theme={workspaceTheme}>
-                <Workspace
-                    key={currentData.id}
-                    file={currentData}
-                    duration={currentData.duration!}
-                    maxFrequency={currentData.sampleRate! / 2}
-                />
-            </ThemeProvider>
+            <Workspace
+                key={currentData.id}
+                file={currentData}
+                duration={currentData.duration!}
+                maxFrequency={currentData.sampleRate! / 2}
+            />
         );
     }
     return (
-        <Container className="mt-3">
+        <Container maxWidth="md" sx={{py: 3}}>
             <QueryResult query={{data: currentData, error}}>
                 {file => (
                     <>
-                        <h1>{file.name}</h1>
+                        <Typography variant="h1" sx={{mb: 2}}>{file.name}</Typography>
                         <p>
                             {file.status === 'Failed'
                                 ? 'This file could not be processed.'
@@ -161,7 +158,7 @@ function Workspace({file, duration, maxFrequency}: Bounds & {file: AudioFile}) {
         <Box
             sx={{
                 flex: 1, minHeight: 540, display: 'flex', flexDirection: 'column', gap: 1.5, p: 1.5,
-                bgcolor: 'background.default', color: 'text.primary', colorScheme: 'dark', overflowX: 'clip'
+                overflowX: 'clip'
             }}
         >
             <audio ref={audio} src={downloads.audio(fileId)} preload="metadata"/>

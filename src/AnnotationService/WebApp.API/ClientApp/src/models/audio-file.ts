@@ -6,6 +6,7 @@ export type AudioFile = {
     projectId: string;
     name: string;
     uploadedOn: string;
+    startedOn?: string;
     /** Unknown until the file has been preprocessed. */
     duration?: number;
     sampleRate?: number;

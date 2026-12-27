@@ -1,5 +1,5 @@
+import {Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle} from '@mui/material';
 import {useState} from 'react';
-import {Button, Modal} from 'react-bootstrap';
 
 type ConfirmDeletionProps = {
     /** What is deleted, for example "project". */
@@ -24,15 +24,17 @@ export function ConfirmDeletion({kind, name, consequence, onConfirm, onClose}: C
     };
 
     return (
-        <Modal show onHide={onClose}>
-            <Modal.Header className="fw-bold">Confirm Deletion</Modal.Header>
-            <Modal.Body>
-                Are you sure you want to delete the {kind} <u>{name}</u>? <strong>{consequence}</strong>
-            </Modal.Body>
-            <Modal.Footer>
-                <Button variant="danger" disabled={deleting} onClick={confirm}>Confirm Deletion</Button>
-                <Button variant="primary" onClick={onClose}>Cancel</Button>
-            </Modal.Footer>
-        </Modal>
+        <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
+            <DialogTitle>Delete this {kind}?</DialogTitle>
+            <DialogContent>
+                <DialogContentText sx={{overflowWrap: 'anywhere'}}>
+                    <strong>{name}</strong> will be deleted. {consequence}
+                </DialogContentText>
+            </DialogContent>
+            <DialogActions>
+                <Button color="inherit" onClick={onClose}>Cancel</Button>
+                <Button variant="contained" color="error" disabled={deleting} onClick={confirm}>Delete</Button>
+            </DialogActions>
+        </Dialog>
     );
 }

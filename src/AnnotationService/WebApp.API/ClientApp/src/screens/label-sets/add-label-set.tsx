@@ -1,15 +1,18 @@
-import {IconButton, ListItem, ListItemText, Tooltip} from '@mui/material';
-import {green} from '@mui/material/colors';
+import {
+    Box, Button, IconButton, ListItem, ListItemText, TextField as MuiTextField, ToggleButton, ToggleButtonGroup,
+    Typography
+} from '@mui/material';
 import {useField} from 'formik';
 import {useState} from 'react';
-import {Col, Form, Row} from 'react-bootstrap';
-import {MdCancel, MdCheck, MdHelp} from 'react-icons/md';
+import {MdAdd, MdCancel} from 'react-icons/md';
 import {useNavigate} from 'react-router';
 import {List, type RowComponentProps} from 'react-window';
 import {array, object, string} from 'yup';
+import {FileDrop} from '../../components/file-drop';
 import {EntityForm} from '../../components/forms/entity-form';
 import {SwitchField, TextField} from '../../components/forms/form-fields';
 import {descriptiveName} from '../../components/forms/validation';
+import {Page} from '../../components/page';
 import type {LabelNames, LabelSetInput} from '../../models/label-set';
 import {useAddLabelSetMutation} from '../../services/api';
 import {parseLabels} from './parse-labels';
@@ -23,6 +26,8 @@ const schema = object({
     labels: array().min(1, 'Add at least one label')
 });
 
+const rowHeight = 60;
+
 const initialValues: LabelSetInput = {name: '', description: '', isPublic: false, labels: []};
 
 export function AddLabelSet() {
@@ -30,26 +35,21 @@ export function AddLabelSet() {
     const navigate = useNavigate();
 
     return (
-        <EntityForm
-            initialValues={initialValues}
-            schema={schema}
-            onSubmit={async values => {
-                await addLabelSet(values).unwrap();
-                await navigate('/label-sets', {replace: true});
-            }}
-        >
-            <Row>
-                <TextField name="name" label="Label Set Name" placeholder="Enter a name for your label set"/>
-                <TextField
-                    name="description"
-                    label="Label Set Description"
-                    placeholder="Enter a description for your label set"
-                />
-            </Row>
-            <Row><SwitchField name="isPublic" label="Make label set public"/></Row>
-            <hr/>
-            <LabelsField/>
-        </EntityForm>
+        <Page title="New Label Set" path={[{label: 'Label Sets', to: '/label-sets'}]}>
+            <EntityForm
+                initialValues={initialValues}
+                schema={schema}
+                onSubmit={async values => {
+                    await addLabelSet(values).unwrap();
+                    await navigate('/label-sets', {replace: true});
+                }}
+            >
+                <TextField name="name" label="Label Set Name"/>
+                <TextField name="description" label="Label Set Description"/>
+                <SwitchField name="isPublic" label="Everyone can use it"/>
+                <LabelsField/>
+            </EntityForm>
+        </Page>
     );
 }
 
@@ -59,36 +59,31 @@ function LabelsField() {
 
     return (
         <>
-            <div className="mb-3">
-                <Form.Check
-                    inline
-                    type="radio"
-                    id="manual-entry"
-                    label="Manual Label Entry"
-                    checked={source === 'manual'}
-                    onChange={() => setSource('manual')}
-                />
-                <Form.Check
-                    inline
-                    type="radio"
-                    id="file-upload"
-                    label="File Upload"
-                    checked={source === 'file'}
-                    onChange={() => setSource('file')}
-                />
-            </div>
+            <Box sx={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1}}>
+                <Typography variant="h2">Labels{labels.length > 0 && ` (${labels.length})`}</Typography>
+                <ToggleButtonGroup
+                    exclusive
+                    size="small"
+                    aria-label="Where the labels come from"
+                    value={source}
+                    onChange={(_, value: typeof source | null) => value && setSource(value)}
+                >
+                    <ToggleButton value="file" sx={{textTransform: 'none'}}>From a file</ToggleButton>
+                    <ToggleButton value="manual" sx={{textTransform: 'none'}}>Type them in</ToggleButton>
+                </ToggleButtonGroup>
+            </Box>
             {source === 'manual'
                 ? <LabelInput onAdd={label => setValue([...labels, label])}/>
                 : <LabelFileInput onLoad={setValue}/>}
-            {labels.length > 0 && <h5>Your Labels ({labels.length})</h5>}
-            <List
-                className="mb-3"
-                style={{height: Math.min(380, labels.length * 76), maxWidth: 520}}
-                rowComponent={LabelRow}
-                rowCount={labels.length}
-                rowHeight={76}
-                rowProps={{labels, onRemove: (index: number) => void setValue(labels.toSpliced(index, 1))}}
-            />
+            {labels.length > 0 && (
+                <List
+                    style={{height: Math.min(380, labels.length * rowHeight)}}
+                    rowComponent={LabelRow}
+                    rowCount={labels.length}
+                    rowHeight={rowHeight}
+                    rowProps={{labels, onRemove: (index: number) => void setValue(labels.toSpliced(index, 1))}}
+                />
+            )}
         </>
     );
 }
@@ -112,62 +107,32 @@ function LabelInput({onAdd}: {onAdd: (label: LabelNames) => void}) {
     };
 
     return (
-        <Row className="mb-3" onKeyDown={addOnEnter}>
-            <Col md="3">
-                <Form.Group className="mb-3" controlId="label-name">
-                    <Form.Label>Label Name</Form.Label>
-                    <Form.Control
-                        value={name}
-                        placeholder="New Label Name"
-                        onChange={event => setName(event.target.value)}
-                    />
-                </Form.Group>
-                <Form.Group controlId="label-alt-name">
-                    <Form.Label>Label Alternative Name</Form.Label>
-                    <Form.Control
-                        value={altName}
-                        placeholder="New Label AltName"
-                        onChange={event => setAltName(event.target.value)}
-                    />
-                </Form.Group>
-            </Col>
-            <Col md="1" className="d-flex align-items-end">
-                <IconButton
-                    aria-label="Add label"
-                    sx={{backgroundColor: green[200], '&:hover': {backgroundColor: green[400]}}}
-                    onClick={add}
-                >
-                    <MdCheck/>
-                </IconButton>
-            </Col>
-        </Row>
+        <Box onKeyDown={addOnEnter} sx={{display: 'flex', flexDirection: {xs: 'column', sm: 'row'}, gap: 1.5}}>
+            <MuiTextField
+                id="label-name"
+                label="Label Name"
+                value={name}
+                onChange={event => setName(event.target.value)}
+            />
+            <MuiTextField
+                id="label-alt-name"
+                label="Label Alternative Name"
+                value={altName}
+                onChange={event => setAltName(event.target.value)}
+            />
+            <Button variant="outlined" startIcon={<MdAdd/>} onClick={add} sx={{flex: 'none'}}>Add</Button>
+        </Box>
     );
 }
 
 function LabelFileInput({onLoad}: {onLoad: (labels: LabelNames[]) => void}) {
     return (
-        <Row className="mb-3">
-            <Form.Group as={Col} md="4" controlId="label-file">
-                <Form.Label>
-                    Label Names & AltNames
-                    <Tooltip
-                        title={'Upload a file with 2 columns. The first column should be the label name and the second '
-                            + 'column should be the alternative name (e.g. translation). Label name and alternative '
-                            + 'name should be separated by comma.'}
-                    >
-                        <IconButton aria-label="Help"><MdHelp/></IconButton>
-                    </Tooltip>
-                </Form.Label>
-                <Form.Control
-                    type="file"
-                    accept=".csv,.txt"
-                    onChange={async event => {
-                        const file = (event.currentTarget as HTMLInputElement).files?.[0];
-                        if (file) onLoad(parseLabels(await file.text()));
-                    }}
-                />
-            </Form.Group>
-        </Row>
+        <FileDrop
+            label="Label file"
+            accept=".csv,.txt"
+            hint="Every line holds a label and, after a comma, an optional alternative name such as a translation."
+            onFiles={async ([file]) => onLoad(parseLabels(await file.text()))}
+        />
     );
 }
 

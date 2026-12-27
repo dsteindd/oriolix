@@ -1,6 +1,7 @@
-import {IconButton, List, ListItem, ListItemText, ListSubheader} from '@mui/material';
-import {Modal} from 'react-bootstrap';
-import {MdCancel} from 'react-icons/md';
+import {
+    Dialog, DialogContent, DialogTitle, IconButton, List, ListItem, ListItemText, Typography
+} from '@mui/material';
+import {MdCancel, MdClose} from 'react-icons/md';
 import {object, string} from 'yup';
 import {useReportErrors} from '../../components/error-toast';
 import {EntityForm} from '../../components/forms/entity-form';
@@ -15,17 +16,20 @@ export function ShareDialog({projectId, onClose}: {projectId: string; onClose: (
     const reportErrors = useReportErrors();
 
     return (
-        <Modal show onHide={onClose}>
-            <Modal.Header closeButton>
-                <Modal.Title>Share your project</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
+        <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
+            <DialogTitle>Share your project</DialogTitle>
+            <IconButton aria-label="Close" onClick={onClose} sx={{position: 'absolute', top: 12, right: 12}}>
+                <MdClose/>
+            </IconButton>
+            <DialogContent>
                 <QueryResult query={shares}>
                     {people => (
                         <>
                             {/* The key empties the form once the project has been shared. */}
                             <EntityForm
+                                isPlain
                                 key={people.length}
+                                submitLabel="Share"
                                 initialValues={{mail: ''}}
                                 schema={object({
                                     mail: string()
@@ -40,16 +44,18 @@ export function ShareDialog({projectId, onClose}: {projectId: string; onClose: (
                                     type="email"
                                     label="Email address"
                                     placeholder="max.mustermann@muster.de"
-                                    md={12}
                                 />
                             </EntityForm>
-                            <List subheader={<ListSubheader>Shared with:</ListSubheader>}>
+                            {people.length > 0 && <Typography variant="h2" sx={{mt: 3}}>Shared with</Typography>}
+                            <List disablePadding>
                                 {people.map(({userId, userName, email}) => (
                                     <ListItem
                                         key={userId}
                                         divider
+                                        disableGutters
                                         secondaryAction={
                                             <IconButton
+                                                edge="end"
                                                 aria-label={`Stop sharing with ${userName}`}
                                                 onClick={() => reportErrors(unshare({projectId, userId}).unwrap())}
                                             >
@@ -64,7 +70,7 @@ export function ShareDialog({projectId, onClose}: {projectId: string; onClose: (
                         </>
                     )}
                 </QueryResult>
-            </Modal.Body>
-        </Modal>
+            </DialogContent>
+        </Dialog>
     );
 }

@@ -1,7 +1,8 @@
-import {AccountBox, Copyright, Logout} from '@mui/icons-material';
-import {Box, Drawer, List, ListItemButton, ListItemIcon, ListItemText} from '@mui/material';
+import {AccountBox, AccountCircle, Copyright, Logout, Menu as MenuIcon} from '@mui/icons-material';
+import {
+    Box, Button, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem, Typography
+} from '@mui/material';
 import {useState} from 'react';
-import {Container, Nav, Navbar} from 'react-bootstrap';
 import {Link, NavLink} from 'react-router';
 import {useGetSessionQuery, useLogoutMutation} from '../../services/api';
 import {accountPages} from '../../services/urls';
@@ -9,53 +10,84 @@ import {features} from '../../settings';
 import {navigateTo} from '../../utils/browser';
 import {useReportErrors} from '../error-toast';
 
-export function Navigation({isFullWidth = false}: {isFullWidth?: boolean}) {
+export function Navigation() {
     const {data: user} = useGetSessionQuery();
-    const [expanded, setExpanded] = useState(false);
+    const [isOpen, setIsOpen] = useState(false);
 
     const pages = [
-        {label: 'Users', path: '/users', visible: user?.isAdmin},
-        {label: 'Status', path: '/status', visible: user?.isAdmin},
         {label: 'Projects', path: '/projects', visible: user},
         {label: 'Label Sets', path: '/label-sets', visible: user},
-        {label: 'Networks', path: '/networks', visible: user && features.classification}
-    ];
+        {label: 'Networks', path: '/networks', visible: user && features.classification},
+        {label: 'Users', path: '/users', visible: user?.isAdmin},
+        {label: 'Status', path: '/status', visible: user?.isAdmin}
+    ].filter(page => page.visible);
 
     return (
-        <Navbar
-            className={isFullWidth ? 'navigation' : 'navigation mb-3'}
-            data-bs-theme="dark"
-            expand="sm"
-            expanded={expanded}
-            onToggle={setExpanded}
-            onSelect={() => setExpanded(false)}
+        <Box
+            component="nav"
+            aria-label="Main"
+            sx={{
+                display: 'flex', alignItems: 'center', gap: 0.5, px: 1.5, height: 52, flex: 'none',
+                bgcolor: 'background.paper', borderBottom: 1, borderColor: 'divider'
+            }}
         >
-            <Container fluid={isFullWidth}>
-                <Navbar.Brand as={Link} to="/">Oriolix</Navbar.Brand>
-                <Navbar.Toggle aria-controls="navigation"/>
-                <Navbar.Collapse id="navigation">
-                    <Nav className="me-auto">
-                        {pages.filter(page => page.visible).map(({label, path}) => (
-                            <Nav.Link key={path} as={NavLink} to={path} eventKey={path}>{label}</Nav.Link>
-                        ))}
-                    </Nav>
-                    {user && <AccountMenu userName={user.name}/>}
-                    {user === null && (
-                        <Nav>
-                            <Nav.Link href={accountPages.register}>Register</Nav.Link>
-                            <Nav.Link href={accountPages.login('/')}>Login</Nav.Link>
-                        </Nav>
-                    )}
-                </Navbar.Collapse>
-            </Container>
-        </Navbar>
+            {pages.length > 0 && (
+                <IconButton aria-label="Pages" onClick={() => setIsOpen(true)} sx={{display: {sm: 'none'}}}>
+                    <MenuIcon/>
+                </IconButton>
+            )}
+            <Typography
+                component={Link}
+                to="/"
+                sx={{px: 1, mr: 1, fontSize: 18, fontWeight: 700, color: 'primary.main', textDecoration: 'none'}}
+            >
+                Oriolix
+            </Typography>
+            {pages.map(({label, path}) => (
+                <Button
+                    key={path}
+                    component={NavLink}
+                    to={path}
+                    color="inherit"
+                    sx={{
+                        display: {xs: 'none', sm: 'inline-flex'}, color: 'text.secondary',
+                        '&.active': {color: 'text.primary', bgcolor: 'action.selected'}
+                    }}
+                >
+                    {label}
+                </Button>
+            ))}
+            <Box sx={{flex: 1}}/>
+            {user && <AccountMenu userName={user.name}/>}
+            {user === null && (
+                <>
+                    <Button color="inherit" href={accountPages.register}>Register</Button>
+                    <Button color="inherit" href={accountPages.login('/')}>Login</Button>
+                </>
+            )}
+            <Drawer open={isOpen} onClose={() => setIsOpen(false)}>
+                <List sx={{width: 240}} onClick={() => setIsOpen(false)}>
+                    {pages.map(({label, path}) => (
+                        <ListItemButton
+                            key={path}
+                            component={NavLink}
+                            to={path}
+                            sx={{'&.active': {bgcolor: 'action.selected'}}}
+                        >
+                            <ListItemText primary={label}/>
+                        </ListItemButton>
+                    ))}
+                </List>
+            </Drawer>
+        </Box>
     );
 }
 
 function AccountMenu({userName}: {userName: string}) {
-    const [open, setOpen] = useState(false);
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [logout] = useLogoutMutation();
     const reportErrors = useReportErrors();
+    const close = () => setAnchor(null);
 
     const handleLogout = async () => {
         // Loading the application again also discards everything that was cached for the user.
@@ -64,27 +96,24 @@ function AccountMenu({userName}: {userName: string}) {
 
     return (
         <>
-            <button type="button" className="btn" aria-label="Account" onClick={() => setOpen(true)}>
-                <span className="navbar-toggler-icon"/>
-            </button>
-            <Drawer anchor="left" open={open} onClose={() => setOpen(false)}>
-                <Box sx={{width: 250}} onClick={() => setOpen(false)}>
-                    <List subheader={<Box sx={{p: 2}}>Hello {userName}</Box>}>
-                        <ListItemButton component={Link} to="/licenses">
-                            <ListItemIcon><Copyright/></ListItemIcon>
-                            <ListItemText primary="Licenses"/>
-                        </ListItemButton>
-                        <ListItemButton component="a" href={accountPages.profile}>
-                            <ListItemIcon><AccountBox/></ListItemIcon>
-                            <ListItemText primary="Profile"/>
-                        </ListItemButton>
-                        <ListItemButton onClick={handleLogout}>
-                            <ListItemIcon><Logout/></ListItemIcon>
-                            <ListItemText primary="Logout"/>
-                        </ListItemButton>
-                    </List>
-                </Box>
-            </Drawer>
+            <IconButton aria-label="Account" onClick={event => setAnchor(event.currentTarget)}>
+                <AccountCircle/>
+            </IconButton>
+            <Menu anchorEl={anchor} open={anchor !== null} onClose={close} onClick={close}>
+                <Typography variant="body2" color="textSecondary" sx={{px: 2, pb: 1}}>Hello {userName}</Typography>
+                <MenuItem component="a" href={accountPages.profile}>
+                    <ListItemIcon><AccountBox/></ListItemIcon>
+                    <ListItemText primary="Profile"/>
+                </MenuItem>
+                <MenuItem component={Link} to="/licenses">
+                    <ListItemIcon><Copyright/></ListItemIcon>
+                    <ListItemText primary="Licenses"/>
+                </MenuItem>
+                <MenuItem onClick={handleLogout}>
+                    <ListItemIcon><Logout/></ListItemIcon>
+                    <ListItemText primary="Logout"/>
+                </MenuItem>
+            </Menu>
         </>
     );
 }
