@@ -28,7 +28,10 @@ beforeEach(() => {
         return Response.json(body ?? {title: 'Not Found'}, {status: body ? 200 : 404});
     });
 });
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    localStorage.clear();
+});
 
 const open = (path: string) =>
     render(
@@ -60,6 +63,20 @@ it('lists projects and offers their owner to manage them', async () => {
     await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Delete'}));
     await waitFor(() => expect(writes).toEqual([{method: 'DELETE', path: '/api/projects/p1', body: undefined}]));
+});
+
+it('remembers whether it is light or dark', async () => {
+    const {unmount} = open('/projects');
+    await userEvent.click(await screen.findByRole('button', {name: 'Account'}));
+    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Dark'}));
+    // color-mode.js and site.css rely on these names.
+    await waitFor(() => expect(document.documentElement.getAttribute('data-bs-theme')).toBe('dark'));
+    expect(localStorage.getItem('mui-mode')).toBe('dark');
+    unmount();
+
+    open('/projects');
+    await userEvent.click(await screen.findByRole('button', {name: 'Account'}));
+    expect(screen.getByRole('menuitemradio', {checked: true}).textContent).toBe('Dark');
 });
 
 it('validates and edits a project', async () => {

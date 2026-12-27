@@ -1,20 +1,20 @@
 /* Maps are only available with light colors. Their lightness is turned around, their hues stay the same. */
-.leaflet-tile-pane {
+[data-bs-theme=dark] .leaflet-tile-pane {
     filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.85);
 }
 
 .leaflet-container {
-    background: #161d2b;
+    background: var(--mui-palette-background-default);
 }
 
 .leaflet-container .leaflet-control-attribution a {
-    color: #f5b82e;
+    color: var(--mui-palette-primary-main);
 }
 
 .leaflet-bar a,
 .leaflet-bar a:hover,
 .leaflet-container .leaflet-control-attribution {
-    background: #161d2b;
-    border-color: rgba(255, 255, 255, 0.1);
-    color: #fff;
+    background: var(--mui-palette-background-paper);
+    border-color: var(--mui-palette-divider);
+    color: var(--mui-palette-text-primary);
 }

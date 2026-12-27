@@ -1,12 +1,27 @@
 import {createTheme} from '@mui/material';
 
-/** Dark, so that a spectrogram is the brightest thing on the screen. The account pages repeat it in site.css. */
+/**
+ * The account pages repeat these colors in site.css. Both read the chosen one from the same place in the browser and
+ * tell it with the same attribute, which is the one of Bootstrap. See color-mode.js.
+ */
 export const theme = createTheme({
-    palette: {
-        mode: 'dark',
-        primary: {main: '#f5b82e'},
-        background: {default: '#0c111b', paper: '#161d2b'},
-        divider: 'rgba(255, 255, 255, 0.1)'
+    cssVariables: {colorSchemeSelector: 'data-bs-theme'},
+    colorSchemes: {
+        light: {
+            palette: {
+                primary: {main: '#274275'},
+                background: {default: '#f2f4f8', paper: '#ffffff'},
+                divider: 'rgba(12, 17, 27, 0.12)'
+            }
+        },
+        // Here a spectrogram is the brightest thing on the screen.
+        dark: {
+            palette: {
+                primary: {main: '#f5b82e'},
+                background: {default: '#0c111b', paper: '#161d2b'},
+                divider: 'rgba(255, 255, 255, 0.1)'
+            }
+        }
     },
     shape: {borderRadius: 8},
     typography: {
@@ -19,9 +34,10 @@ export const theme = createTheme({
     components: {
         MuiCssBaseline: {
             styleOverrides: {
-                a: {color: '#f5b82e'},
+                a: {color: 'var(--mui-palette-primary-main)'},
                 kbd: {
-                    padding: '2px 6px', borderRadius: 4, backgroundColor: 'rgba(255, 255, 255, 0.1)', fontSize: '0.9em'
+                    padding: '2px 6px', borderRadius: 4, backgroundColor: 'var(--mui-palette-action-selected)',
+                    color: 'inherit', fontSize: '0.9em'
                 }
             }
         },

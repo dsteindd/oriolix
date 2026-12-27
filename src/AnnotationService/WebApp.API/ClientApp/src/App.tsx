@@ -24,7 +24,7 @@ const Licenses = lazy(() => import('./screens/licenses/licenses'));
 
 export function App() {
     return (
-        <ThemeProvider theme={theme}>
+        <ThemeProvider noSsr theme={theme} defaultMode="system">
             <CssBaseline enableColorScheme/>
             <ErrorToastProvider>
                 <Layout>

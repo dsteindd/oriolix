@@ -49,5 +49,14 @@ export function LabelSelect({
 }
 
 export function LabelDot({color}: {color: string}) {
-    return <Box component="span" sx={{flex: 'none', width: 10, height: 10, borderRadius: '50%', bgcolor: color}}/>;
+    return (
+        <Box
+            component="span"
+            sx={{
+                flex: 'none', width: 10, height: 10, borderRadius: '50%', bgcolor: color,
+                // The colors are made for the spectrogram. On white, some need an edge.
+                boxShadow: '0 0 0 1px rgba(12, 17, 27, 0.45)'
+            }}
+        />
+    );
 }

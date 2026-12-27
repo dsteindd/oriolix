@@ -1,19 +1,45 @@
 /* The account pages look like the rest of the application, whose colors are in ClientApp/src/theme.ts. */
 
+[data-bs-theme=light] {
+    --surface: #ffffff;
+    --accent: #274275;
+    --accent-hover: #1b2e52;
+    --on-accent: #ffffff;
+    --field-border: rgba(0, 0, 0, 0.4);
+    --selected: rgba(0, 0, 0, 0.08);
+    --bs-body-bg: #f2f4f8;
+    --bs-body-color: rgba(0, 0, 0, 0.87);
+    --bs-border-color: rgba(12, 17, 27, 0.12);
+    --bs-secondary-color: rgba(0, 0, 0, 0.6);
+    --bs-link-color-rgb: 39, 66, 117;
+    --bs-link-hover-color-rgb: 27, 46, 82;
+    --bs-danger-rgb: 198, 40, 40;
+    color-scheme: light;
+}
+
 [data-bs-theme=dark] {
+    --surface: #161d2b;
+    --accent: #f5b82e;
+    --accent-hover: #ffcf66;
+    --on-accent: rgba(0, 0, 0, 0.87);
+    --field-border: rgba(255, 255, 255, 0.35);
+    --selected: rgba(255, 255, 255, 0.16);
     --bs-body-bg: #0c111b;
     --bs-body-color: #fff;
-    --bs-body-font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
     --bs-border-color: rgba(255, 255, 255, 0.1);
-    --bs-border-radius: 8px;
-    --bs-border-radius-lg: 8px;
     --bs-secondary-color: rgba(255, 255, 255, 0.7);
-    --bs-link-color: #f5b82e;
     --bs-link-color-rgb: 245, 184, 46;
-    --bs-link-hover-color: #ffcf66;
     --bs-link-hover-color-rgb: 255, 207, 102;
     --bs-danger-rgb: 244, 67, 54;
     color-scheme: dark;
+}
+
+[data-bs-theme] {
+    --bs-body-font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+    --bs-border-radius: 8px;
+    --bs-border-radius-lg: 8px;
+    --bs-link-color: var(--accent);
+    --bs-link-hover-color: var(--accent-hover);
 }
 
 /* Bootstrap leaves this to the libraries that come with it. */
@@ -31,13 +57,13 @@ body {
 .site-navigation {
     min-height: 52px;
     padding: 0 12px;
-    background-color: #161d2b;
+    background-color: var(--surface);
     border-bottom: 1px solid var(--bs-border-color);
 }
 
 .site-navigation .navbar-brand {
     padding: 8px;
-    color: #f5b82e;
+    color: var(--accent);
     font-size: 18px;
     font-weight: 700;
 }
@@ -79,7 +105,7 @@ main > .row > .col-md-4 {
 
 main form {
     padding: 24px;
-    background-color: #161d2b;
+    background-color: var(--surface);
     border-radius: 8px;
 }
 
@@ -94,18 +120,27 @@ main form > hr {
 .form-control,
 .form-select {
     background-color: transparent;
-    border-color: rgba(255, 255, 255, 0.23);
+    border-color: var(--field-border);
 }
 
 .form-control:focus,
 .form-check-input:focus {
     background-color: transparent;
-    border-color: #f5b82e;
-    box-shadow: 0 0 0 1px #f5b82e;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+}
+
+.form-control:disabled {
+    background-color: transparent;
+    border-style: dashed;
+}
+
+.form-floating > .form-control:disabled ~ label {
+    color: var(--bs-secondary-color);
 }
 
 .form-control option {
-    background-color: #161d2b;
+    background-color: var(--surface);
 }
 
 /* Bootstrap paints the background of the page behind the label. */
@@ -119,7 +154,7 @@ main form > hr {
 }
 
 .form-check-input {
-    border-color: rgba(255, 255, 255, 0.5);
+    border-color: var(--field-border);
 }
 
 #login-submit {
@@ -132,13 +167,13 @@ main form > hr {
 
 #cookieConsent {
     color: inherit;
-    background-color: #161d2b;
+    background-color: var(--surface);
     border-color: var(--bs-border-color);
 }
 
 .form-check-input:checked {
-    background-color: #f5b82e;
-    border-color: #f5b82e;
+    background-color: var(--accent);
+    border-color: var(--accent);
 }
 
 .btn {
@@ -150,38 +185,38 @@ main form > hr {
 }
 
 .btn-primary {
-    --bs-btn-color: rgba(0, 0, 0, 0.87);
-    --bs-btn-bg: #f5b82e;
-    --bs-btn-border-color: #f5b82e;
-    --bs-btn-hover-color: rgba(0, 0, 0, 0.87);
-    --bs-btn-hover-bg: #ffcf66;
-    --bs-btn-hover-border-color: #ffcf66;
-    --bs-btn-active-color: rgba(0, 0, 0, 0.87);
-    --bs-btn-active-bg: #ffcf66;
-    --bs-btn-active-border-color: #ffcf66;
-    --bs-btn-disabled-color: rgba(0, 0, 0, 0.87);
-    --bs-btn-disabled-bg: #f5b82e;
-    --bs-btn-disabled-border-color: #f5b82e;
+    --bs-btn-color: var(--on-accent);
+    --bs-btn-bg: var(--accent);
+    --bs-btn-border-color: var(--accent);
+    --bs-btn-hover-color: var(--on-accent);
+    --bs-btn-hover-bg: var(--accent-hover);
+    --bs-btn-hover-border-color: var(--accent-hover);
+    --bs-btn-active-color: var(--on-accent);
+    --bs-btn-active-bg: var(--accent-hover);
+    --bs-btn-active-border-color: var(--accent-hover);
+    --bs-btn-disabled-color: var(--on-accent);
+    --bs-btn-disabled-bg: var(--accent);
+    --bs-btn-disabled-border-color: var(--accent);
 }
 
 .btn:focus-visible,
 .btn:focus,
 .btn:active:focus {
-    box-shadow: 0 0 0 2px #0c111b, 0 0 0 4px #f5b82e;
+    box-shadow: 0 0 0 2px var(--bs-body-bg), 0 0 0 4px var(--accent);
 }
 
 .nav-pills {
-    --bs-nav-link-color: rgba(255, 255, 255, 0.7);
-    --bs-nav-link-hover-color: #fff;
-    --bs-nav-pills-link-active-color: #fff;
-    --bs-nav-pills-link-active-bg: rgba(255, 255, 255, 0.16);
+    --bs-nav-link-color: var(--bs-secondary-color);
+    --bs-nav-link-hover-color: var(--bs-body-color);
+    --bs-nav-pills-link-active-color: var(--bs-body-color);
+    --bs-nav-pills-link-active-bg: var(--selected);
 }
 
 button.accept-policy {
     margin-left: 8px;
     padding: 2px 12px;
-    color: rgba(0, 0, 0, 0.87);
-    background-color: #f5b82e;
+    color: var(--on-accent);
+    background-color: var(--accent);
     border: 0;
     border-radius: 8px;
 }
@@ -200,7 +235,7 @@ button.accept-policy {
     gap: 4px 20px;
     justify-content: center;
     padding: 12px;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--bs-secondary-color);
     font-size: 13px;
     border-top: 1px solid var(--bs-border-color);
 }
@@ -208,4 +243,13 @@ button.accept-policy {
 .site-footer a:not(:hover) {
     color: inherit;
     text-decoration: none;
+}
+
+.site-footer select {
+    margin-left: 4px;
+    padding: 2px 4px;
+    color: inherit;
+    background-color: var(--surface);
+    border: 1px solid var(--field-border);
+    border-radius: 6px;
 }

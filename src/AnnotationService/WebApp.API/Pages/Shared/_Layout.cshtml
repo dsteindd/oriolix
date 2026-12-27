@@ -1,12 +1,13 @@
 @using Microsoft.AspNetCore.Mvc.ViewEngines
 @inject ICompositeViewEngine Engine
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="dark">
+<html lang="en">
 <head>
     <meta charset="utf-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>@ViewData["Title"] - Oriolix</title>
 
+    <script src="~/js/color-mode.js" asp-append-version="true"></script>
     <link rel="stylesheet" href="~/Identity/lib/bootstrap/dist/css/bootstrap.min.css"/>
     <link rel="stylesheet" href="~/Identity/css/site.css" asp-append-version="true"/>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true"/>
@@ -52,6 +53,14 @@
     <a asp-area="" asp-page="/ToS">Terms of Service</a>
     <a asp-area="" asp-page="/Impressum">Impressum</a>
     <a asp-area="" asp-page="/CookiePolicy">Cookies</a>
+    <label>
+        Colors
+        <select id="color-mode">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="system">Same as device</option>
+        </select>
+    </label>
 </footer>
 
 <script src="~/Identity/lib/jquery/dist/jquery.min.js"></script>

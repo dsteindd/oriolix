@@ -3,10 +3,17 @@
 <head>
     <meta charset="utf-8">
     <meta content="width=device-width, initial-scale=1" name="viewport">
-    <meta content="#161d2b" name="theme-color">
+    <meta content="#ffffff" media="(prefers-color-scheme: light)" name="theme-color">
+    <meta content="#161d2b" media="(prefers-color-scheme: dark)" name="theme-color">
     <link href="/manifest.json" rel="manifest">
     <link href="/favicon.ico" rel="icon">
     <title>Oriolix</title>
+    <script src="/js/color-mode.js"></script>
+    <style>
+        /* Until the styles of the application are there. */
+        html { background: #f2f4f8; }
+        html[data-bs-theme=dark] { background: #0c111b; }
+    </style>
 </head>
 <body>
 <noscript>You need to enable JavaScript to run this app.</noscript>

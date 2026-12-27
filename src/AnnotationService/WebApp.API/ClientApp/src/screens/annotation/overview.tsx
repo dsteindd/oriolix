@@ -16,7 +16,7 @@ type OverviewProps = {
     onMove: (start: number) => void;
 };
 
-/** The whole recording, with a frame around the visible section. */
+/** The whole recording, with a frame around the visible section. Always dark, like the spectrogram. */
 export function Overview({annotations, colorOf, bounds, visible, onMove}: OverviewProps) {
     const strip = useRef<HTMLDivElement>(null);
     // The time between the start of the frame and the pointer that moves it.
@@ -47,7 +47,7 @@ export function Overview({annotations, colorOf, bounds, visible, onMove}: Overvi
                 data-testid="overview"
                 sx={{
                     position: 'relative', flex: 1, height: 44, ml: '2px', overflow: 'hidden', borderRadius: 1,
-                    bgcolor: 'background.paper', cursor: grabbedAt === undefined ? 'pointer' : 'grabbing',
+                    bgcolor: '#161d2b', cursor: grabbedAt === undefined ? 'pointer' : 'grabbing',
                     touchAction: 'pan-y'
                 }}
                 onPointerDown={press}
@@ -61,7 +61,7 @@ export function Overview({annotations, colorOf, bounds, visible, onMove}: Overvi
                 <Box
                     data-testid="frame"
                     sx={{
-                        position: 'absolute', top: 0, bottom: 0, minWidth: 6, border: 2, borderColor: 'primary.main',
+                        position: 'absolute', top: 0, bottom: 0, minWidth: 6, border: '2px solid #f5b82e',
                         borderRadius: 1, bgcolor: 'rgba(245, 184, 46, 0.14)', pointerEvents: 'none'
                     }}
                     style={{left: percent(visible.min / bounds.duration), width: percent(length / bounds.duration)}}

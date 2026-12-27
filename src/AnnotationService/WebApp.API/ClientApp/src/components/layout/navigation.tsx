@@ -1,6 +1,9 @@
-import {AccountBox, AccountCircle, Copyright, Logout, Menu as MenuIcon} from '@mui/icons-material';
 import {
-    Box, Button, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem, Typography
+    AccountBox, AccountCircle, Check, Copyright, DarkMode, LightMode, Logout, Menu as MenuIcon, SettingsBrightness
+} from '@mui/icons-material';
+import {
+    Box, Button, Divider, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem,
+    Typography, useColorScheme
 } from '@mui/material';
 import {useState} from 'react';
 import {Link, NavLink} from 'react-router';
@@ -83,8 +86,15 @@ export function Navigation() {
     );
 }
 
+const colorModes = [
+    {mode: 'light', label: 'Light', icon: <LightMode/>},
+    {mode: 'dark', label: 'Dark', icon: <DarkMode/>},
+    {mode: 'system', label: 'Same as device', icon: <SettingsBrightness/>}
+] as const;
+
 function AccountMenu({userName}: {userName: string}) {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const {mode: currentMode, setMode} = useColorScheme();
     const [logout] = useLogoutMutation();
     const reportErrors = useReportErrors();
     const close = () => setAnchor(null);
@@ -109,6 +119,20 @@ function AccountMenu({userName}: {userName: string}) {
                     <ListItemIcon><Copyright/></ListItemIcon>
                     <ListItemText primary="Licenses"/>
                 </MenuItem>
+                <Divider/>
+                {colorModes.map(({mode, label, icon}) => (
+                    <MenuItem
+                        key={mode}
+                        role="menuitemradio"
+                        aria-checked={mode === currentMode}
+                        onClick={() => setMode(mode)}
+                    >
+                        <ListItemIcon>{icon}</ListItemIcon>
+                        <ListItemText primary={label}/>
+                        {mode === currentMode && <Check fontSize="small" sx={{ml: 2}}/>}
+                    </MenuItem>
+                ))}
+                <Divider/>
                 <MenuItem onClick={handleLogout}>
                     <ListItemIcon><Logout/></ListItemIcon>
                     <ListItemText primary="Logout"/>
