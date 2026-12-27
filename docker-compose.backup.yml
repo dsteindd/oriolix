@@ -1,0 +1,41 @@
+# The daily backup. The stage and prod environments include it.
+
+services:
+  backup:
+    container_name: annotation-backup
+    image: annotation-backup:1.0
+    build:
+      context: ./src/backup
+    environment:
+      DB_HOST: mariadb
+      DB_NAME: AnnotationDb
+      DB_ROOT_PASSWORD: ${mariaRootPassword?err}
+      BACKUP_TIME: ${backupTime:-02:30}
+      TZ: ${backupTimeZone:-Europe/Berlin}
+      KEEP_DAILY: ${backupKeepDaily:-7}
+      KEEP_WEEKLY: ${backupKeepWeekly:-4}
+      KEEP_MONTHLY: ${backupKeepMonthly:-12}
+      RESTIC_REPOSITORY: ${backupRepository:-/backups}
+      RESTIC_PASSWORD: ${backupPassword?err}
+      # Only for repositories in S3 compatible storage
+      AWS_ACCESS_KEY_ID: ${backupAccessKey:-}
+      AWS_SECRET_ACCESS_KEY: ${backupSecretKey:-}
+    volumes:
+      - "./uploads:/data/uploads"
+      - "${backupFolder:-./backups}:/backups"
+      - "backup-status:/status"
+    networks:
+      - webnetwork
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web-app:
+    environment:
+      HealthSettings__BackupMarker: /app/backup-status/last-success
+    volumes:
+      - "backup-status:/app/backup-status:ro"
+
+volumes:
+  backup-status:

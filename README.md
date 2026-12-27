@@ -15,7 +15,11 @@ They work together with MariaDB, RabbitMQ and ClamAV:
 
 1. The web application scans an upload with ClamAV, stores it and publishes an event through RabbitMQ.
 2. The worker computes the spectrogram, writes it next to the recording and answers with an event.
-3. The web application serves sections of the spectrogram in the size that the browser shows.
+3. The web application serves the spectrogram in tiles, for every zoom level. The browser draws them together with the
+   annotations.
+
+A file whose processing fails, or takes longer than `PreprocessingSettings:OverdueAfter` (one hour), can be processed
+again from the menu of the file.
 
 The worker only talks to RabbitMQ and to the `uploads` folder, which it shares with the web application.
 
@@ -99,6 +103,9 @@ rabbitPwd=<their password>
 adminMail=<mail address of the first administrator>
 adminPassword=<their password>
 
+# Backups (stage and prod). Keep a copy of this password elsewhere: without it nobody can read the backups
+backupPassword=<password that encrypts the backups>
+
 dataProtectionCertPassword=<password of data-protection-cert.pfx>
 
 # Sending mails (stage and prod)
@@ -114,6 +121,22 @@ smtpPassword=<password>
 # smtpDeliveryMethod=SpecifiedPickupDirectory
 # smtpPickupDirectoryLocation=mails
 # smtpFromEmail=support@annotation.de
+
+# Optional: who gets mails about problems, instead of adminMail
+# alertMail=<mail address>
+
+# Optional: where and when backups are made
+# backupFolder=./backups
+# backupTime=02:30
+# backupTimeZone=Europe/Berlin
+# backupKeepDaily=7
+# backupKeepWeekly=4
+# backupKeepMonthly=12
+
+# Optional: S3 compatible storage instead of a folder
+# backupRepository=s3:https://<host>/<bucket>
+# backupAccessKey=<key>
+# backupSecretKey=<secret>
 
 # Optional: preparation of recordings for neural networks
 # nFft=2048
@@ -137,12 +160,50 @@ The management page of RabbitMQ is only reachable from the server itself, on por
 
 The web application trusts the `X-Forwarded-*` headers of whoever connects to it. Do not expose it without a proxy.
 
+### Backups
+
+The container `annotation-backup` saves the database and the uploads every night with [restic](https://restic.net).
+Backups are encrypted, only contain what has changed and are checked after every run.
+
+**By default they are stored in `backups` on the same server, which does not help if its disk fails.** Set
+`backupFolder` to another disk or a network drive, or `backupRepository` to a storage elsewhere.
+
+Certificates and the `.env` file are not included. Keep copies of them, above all of `backupPassword`.
+
+```shell
+# Make a backup now, for example before an upgrade
+docker exec annotation-backup backup run
+
+# List the backups
+docker exec annotation-backup backup snapshots
+
+# Restore the latest backup. This replaces the database and all uploads
+docker stop annotation-app python-processor
+docker exec annotation-backup backup restore
+docker start annotation-app python-processor
+```
+
+`backup restore <database snapshot> <uploads snapshot>` restores older ones. On a new server, start everything once and
+stop the two containers before restoring. Try this from time to time.
+
+To use the backup with `dev`, add `-f docker-compose.backup.yml` to the command that starts the containers.
+
+### Monitoring
+
+The web application checks the database, the worker, ClamAV, the free disk space, waiting uploads and the age of the
+backup every minute. Administrators see the result on the page *Status*. If a problem lasts for three minutes, and again
+when it is solved, `alertMail` or else `adminMail` gets a mail.
+
+It cannot report that it is down itself. Let a monitoring service on the internet request `https://<host>/health`: it
+answers with status 503 if the application does not work, and not at all if the server is down.
+
 ### Upgrading from the version with IdentityServer
 
 1. **Make a backup of `mariadb-data` and `uploads`.** MariaDB changes from 10.5 to 11.8 and upgrades its data when it
    starts. That cannot be undone. The tables of IdentityServer are removed.
+   Copy the folders while the old containers are stopped. The backup container only exists in the new version.
 2. Stop the old containers and move `rabbit-mq-data` away. RabbitMQ 4 cannot always read the data of version 3. It only
    holds events that have not been processed yet, so wait until all uploads are finished.
-3. Add `adminMail`, `adminPassword`, `rabbitUser` and `rabbitPwd` to the settings if they are missing. Remove
-   `is4certPassword` and `certs/identity-server-cert.pfx`.
+3. Add `adminMail`, `adminPassword`, `rabbitUser`, `rabbitPwd` and `backupPassword` to the settings if they are missing.
+   Remove `is4certPassword` and `certs/identity-server-cert.pfx`.
 4. Everybody has to sign in again.

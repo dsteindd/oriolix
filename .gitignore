@@ -246,6 +246,7 @@ uploads/*
 **/logs
 **/certs
 **/temp-keys
+/backups
 rabbit-mq-data
 rabbit-mq-logs
 

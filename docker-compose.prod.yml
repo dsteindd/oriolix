@@ -2,6 +2,9 @@
 
 services:
   web-app:
+    extends:
+      file: docker-compose.backup.yml
+      service: web-app
     environment:
       VIRTUAL_HOST: oriolix.davidst.de,oriolix.com,oriolix.org
       VIRTUAL_PORT: 8080
@@ -25,8 +28,16 @@ services:
     restart: always
   clamav-server:
     restart: always
+  backup:
+    extends:
+      file: docker-compose.backup.yml
+      service: backup
+    restart: always
 
 networks:
   nginx-proxy:
     external: true
     name: nginx-proxy
+
+volumes:
+  backup-status:

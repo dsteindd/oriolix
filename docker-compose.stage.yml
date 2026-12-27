@@ -18,6 +18,9 @@ services:
           - oriolix.local
     restart: unless-stopped
   web-app:
+    extends:
+      file: docker-compose.backup.yml
+      service: web-app
     environment:
       VIRTUAL_HOST: oriolix.local
       VIRTUAL_PORT: 8080
@@ -28,3 +31,10 @@ services:
       SmtpSettings__Port: ${smtpPort:-587}
       SmtpSettings__Credentials__UserName: ${smtpUserName?err}
       SmtpSettings__Credentials__Password: ${smtpPassword?err}
+  backup:
+    extends:
+      file: docker-compose.backup.yml
+      service: backup
+
+volumes:
+  backup-status:
