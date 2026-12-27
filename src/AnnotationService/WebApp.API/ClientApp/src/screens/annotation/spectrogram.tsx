@@ -156,7 +156,7 @@ export function Spectrogram({
                     height="100%"
                     role="img"
                     aria-label="Spectrogram"
-                    style={{position: 'absolute', inset: 0, touchAction: 'none', cursor: tool && 'crosshair'}}
+                    style={{position: 'absolute', inset: 0, touchAction: 'none', userSelect: 'none', cursor: tool && 'crosshair'}}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}
                     onPointerUp={handlePointerUp}

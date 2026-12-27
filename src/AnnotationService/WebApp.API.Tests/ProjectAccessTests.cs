@@ -40,6 +40,32 @@ public class ProjectAccessTests
     }
 
     [Fact]
+    public async Task Sharing_gives_access_until_it_is_revoked()
+    {
+        await using var app = new TestApplication();
+        var owner = await app.AddUser("owner");
+        var guest = await app.AddUser("guest");
+        var project = await app.AddProject(owner);
+        var path = $"/api/projects/{project.Id}";
+
+        var ownerClient = await app.SignIn(owner.Email!);
+        var guestClient = await app.SignIn(guest.Email!);
+        await AssertStatus(guestClient, [path], HttpStatusCode.Forbidden);
+
+        var share = await ownerClient.Send(HttpMethod.Patch, $"{path}/share", new { mail = guest.Email });
+        Assert.Equal(HttpStatusCode.NoContent, share.StatusCode);
+        await AssertStatus(guestClient, [path], HttpStatusCode.OK);
+
+        var again = await ownerClient.Send(HttpMethod.Patch, $"{path}/share", new { mail = guest.Email });
+        Assert.False(again.IsSuccessStatusCode);
+        Assert.NotEqual(HttpStatusCode.InternalServerError, again.StatusCode);
+
+        var unshare = await ownerClient.Send(HttpMethod.Patch, $"{path}/unshare", new { userId = guest.Id });
+        Assert.Equal(HttpStatusCode.NoContent, unshare.StatusCode);
+        await AssertStatus(guestClient, [path], HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task Only_the_owner_can_manage()
     {
         await using var app = new TestApplication();
