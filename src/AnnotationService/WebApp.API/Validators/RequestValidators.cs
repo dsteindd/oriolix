@@ -47,6 +47,14 @@ public class AnnotationModelValidator : AbstractValidator<AnnotationModel>
     }
 }
 
+public class EditAnnotationModelValidator : AbstractValidator<EditAnnotationModel>
+{
+    public EditAnnotationModelValidator()
+    {
+        RuleFor(m => m.Points).NotEmpty().When(m => m.Points != null).WithMessage("An annotation needs points");
+    }
+}
+
 public class ProjectModelValidator : AbstractValidator<ProjectModel>
 {
     public ProjectModelValidator()

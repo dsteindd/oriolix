@@ -40,18 +40,38 @@ public class AnnotationController(IMediator mediator) : ControllerBase
     }
 
     [HttpPost]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<NoContentResult> CreateAnnotation(
+    [ProducesResponseType<IdResult>(StatusCodes.Status201Created)]
+    public async Task<ObjectResult> CreateAnnotation(
         Guid fileId,
         [FromBody] AnnotationModel model,
         CancellationToken cancellationToken)
     {
-        await mediator.Send(new CreateAnnotationCommand(
+        var id = await mediator.Send(new CreateAnnotationCommand(
             fileId,
             model.Points,
             model.PrimaryLabelId,
             model.SecondaryLabelId,
-            DefaultConfidence
+            model.Confidence ?? DefaultConfidence
+        ), cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, new IdResult(id));
+    }
+
+    [HttpPatch("{annotationId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<NoContentResult> EditAnnotation(
+        Guid fileId,
+        Guid annotationId,
+        [FromBody] EditAnnotationModel model,
+        CancellationToken cancellationToken)
+    {
+        await mediator.Send(new EditAnnotationCommand(
+            fileId,
+            annotationId,
+            model.Points,
+            model.PrimaryLabelId,
+            model.SecondaryLabelId,
+            model.RemoveSecondaryLabel,
+            model.Confidence
         ), cancellationToken);
         return NoContent();
     }

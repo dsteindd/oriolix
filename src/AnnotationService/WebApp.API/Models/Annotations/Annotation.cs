@@ -26,7 +26,7 @@ public class Annotation : BaseEntity
         Secondary = secondaryLabel;
         Confidence = confidence;
         CreatedAt = DateTime.UtcNow;
-        Points = points.Select((p, index) => new PolygonPoint(Id, p.Time, p.Frequency, index)).ToList();
+        SetPoints(points);
     }
 
     public Guid? AnnotatorId { get; }
@@ -54,6 +54,21 @@ public class Annotation : BaseEntity
         CheckRule(new AnnotationConfidenceCanOnlyBeChangedByOwnerRule(AnnotatorId, userId));
         Confidence = newConfidence;
     }
+
+    public void EnsureCanBeChangedBy(Guid userId)
+    {
+        CheckRule(new AnnotationCanOnlyBeChangedByOwnerRule(AnnotatorId, userId));
+    }
+
+    public void SetPoints(IEnumerable<(double Time, double Frequency)> points)
+    {
+        Points.Clear();
+        Points.AddRange(points.Select((p, index) => new PolygonPoint(Id, p.Time, p.Frequency, index)));
+    }
+
+    public void SetPrimaryLabel(AnnotationLabel label) => Primary = label;
+
+    public void SetSecondaryLabel(AnnotationLabel? label) => Secondary = label;
 
     public void EnsureCanBeDeletedBy(Guid userId)
     {

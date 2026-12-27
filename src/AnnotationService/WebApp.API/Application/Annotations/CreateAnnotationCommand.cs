@@ -8,41 +8,33 @@ public record CreateAnnotationCommand(
     Guid PrimaryLabelId,
     Guid? SecondaryLabelId,
     int Confidence
-) : IRequest;
+) : IRequest<Guid>;
 
 public class CreateAnnotationCommandHandler(
     ApplicationDbContext context,
     IUserContextAccessor user,
     IProjectAccess access
-) : IRequestHandler<CreateAnnotationCommand>
+) : IRequestHandler<CreateAnnotationCommand, Guid>
 {
-    public async Task Handle(CreateAnnotationCommand request, CancellationToken cancellationToken)
+    public async Task<Guid> Handle(CreateAnnotationCommand request, CancellationToken cancellationToken)
     {
         await access.EnsureFileAsync(request.FileId, ProjectPermission.Contribute, cancellationToken);
 
-        var primaryLabel = await GetLabel(request.PrimaryLabelId, cancellationToken);
+        var primaryLabel = await context.CopyLabelAsync(request.PrimaryLabelId, cancellationToken);
         var secondaryLabel = request.SecondaryLabelId is { } secondaryLabelId
-            ? await GetLabel(secondaryLabelId, cancellationToken)
+            ? await context.CopyLabelAsync(secondaryLabelId, cancellationToken)
             : null;
 
-        context.Annotations.Add(Annotation.OfFile(
+        var annotation = Annotation.OfFile(
             user.UserId,
             request.FileId,
             primaryLabel,
             secondaryLabel,
             request.Points.Select(p => (p.Time, p.Frequency)),
-            request.Confidence));
+            request.Confidence);
 
+        context.Annotations.Add(annotation);
         await context.SaveChangesAsync(cancellationToken);
-    }
-
-    private async Task<AnnotationLabel> GetLabel(Guid labelId, CancellationToken cancellationToken)
-    {
-        var label = await context.Labels
-            .Where(l => l.Id == labelId)
-            .Select(l => new { l.Name, l.AltName })
-            .SingleOrNotFoundAsync("Label", labelId, cancellationToken);
-
-        return AnnotationLabel.New(label.Name, label.AltName);
+        return annotation.Id;
     }
 }

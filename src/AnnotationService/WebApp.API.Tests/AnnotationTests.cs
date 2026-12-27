@@ -1,8 +1,11 @@
 using System.IO.Compression;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using WebApp.API.Application.Annotations;
 using WebApp.API.Application.Files;
+using WebApp.API.Controllers.Models;
 
 namespace WebApp.API.Tests;
 
@@ -22,7 +25,7 @@ public class AnnotationTests
         var list = $"/api/projects/{project.Id}/files/{file.Id}/annotations";
 
         var created = await memberClient.Send(HttpMethod.Post, annotations, await NewAnnotation(app));
-        Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
         var annotation = Assert.Single(await ownerClient.Get<List<AnnotationDto>>(list));
         Assert.Equal("member Test", annotation.AnnotatorFullName);
@@ -54,6 +57,48 @@ public class AnnotationTests
             HttpStatusCode.NoContent,
             (await memberClient.Send(HttpMethod.Delete, $"{annotations}/{annotation.Id}")).StatusCode);
         Assert.Empty(await ownerClient.Get<List<AnnotationDto>>(list));
+    }
+
+    [Fact]
+    public async Task Their_creator_can_edit_annotations()
+    {
+        await using var app = new TestApplication();
+        var owner = await app.AddUser("owner");
+        var member = await app.AddUser("member");
+        var project = await app.AddProject(owner, member);
+        var file = await app.AddFile(project);
+        var client = await app.SignIn(member.Email!);
+        var list = $"/api/projects/{project.Id}/files/{file.Id}/annotations";
+        var created = await client.Send(
+            HttpMethod.Post, $"/api/files/{file.Id}/annotations", await NewAnnotation(app));
+        var id = (await created.Content.ReadFromJsonAsync<IdResult>())!.Id;
+        var path = $"/api/files/{file.Id}/annotations/{id}";
+        var call = await app.Database(context =>
+            context.Labels.Where(l => l.Name == "Call").Select(l => l.Id).FirstAsync());
+        async Task<AnnotationDto> Edit(object change)
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await client.Send(HttpMethod.Patch, path, change)).StatusCode);
+            return Assert.Single(await client.Get<List<AnnotationDto>>(list));
+        }
+
+        var moved = await Edit(new { points = new[] { new { time = 7d, frequency = 1d }, new { time = 5d, frequency = 2d } } });
+        Assert.Equal([new(7, 1), new(5, 2)], moved.Points);
+        Assert.Equal("Song", moved.PrimaryLabel.Name);
+        Assert.Equal(id, moved.Id);
+
+        var labelled = await Edit(new { primaryLabelId = call, secondaryLabelId = call, confidence = 2 });
+        Assert.Equal(("Call", "Call", 2), (labelled.PrimaryLabel.Name, labelled.SecondaryLabel!.Name, labelled.Confidence));
+        Assert.Equal(moved.Points, labelled.Points);
+
+        Assert.Null((await Edit(new { removeSecondaryLabel = true })).SecondaryLabel);
+
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await client.Send(HttpMethod.Patch, path, new { points = Array.Empty<object>() })).StatusCode);
+        var ownerClient = await app.SignIn(owner.Email!);
+        Assert.Equal(
+            HttpStatusCode.Conflict,
+            (await ownerClient.Send(HttpMethod.Patch, path, new { confidence = 1 })).StatusCode);
     }
 
     [Fact]
