@@ -34,6 +34,13 @@ describe('drawing', () => {
         expect(finish('lasso', drawing)).toEqual([at(1, 1), at(2, 2), at(3, 2)]);
     });
 
+    it('takes back what the first of two fingers drew', () => {
+        const line = run('polygon', press(1, 1), release(1, 1), press(2, 2));
+        expect(drawingReducer('polygon', line, {type: 'retract'}).vertices).toEqual([at(1, 1)]);
+        expect(run('polygon', press(1, 1), release(1, 1), {type: 'retract'}).vertices).toEqual([at(1, 1)]);
+        expect(run('lasso', press(1, 1), move(2, 2), {type: 'retract'})).toEqual(emptyDrawing);
+    });
+
     it('can be discarded', () => {
         expect(run('polygon', press(1, 1), {type: 'reset'})).toEqual(emptyDrawing);
     });

@@ -69,6 +69,33 @@ export function zoom(viewport: Viewport, factor: number, at: Position, axes: Axe
     );
 }
 
+/** Moves the section to a new start, as far as the recording goes. */
+export function startAt(viewport: Viewport, start: number, {duration}: Bounds): Viewport {
+    const {min, max} = moveInto({min: start, max: start + viewport.maxT - viewport.minT}, duration);
+    return {...viewport, minT: min, maxT: max};
+}
+
+export type Fingers = [Position, Position];
+
+/** Keeps what was below two fingers below them while they move. */
+export function pinch(viewport: Viewport, from: Fingers, to: Fingers, bounds: Bounds): Viewport {
+    const spread = ([a, b]: Fingers, axis: 'x' | 'y') => Math.abs(a[axis] - b[axis]);
+    const middle = ([a, b]: Fingers): Position => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
+    const start = middle(from);
+    const end = middle(to);
+
+    // Fingers above each other say nothing about the time, and those next to each other nothing about the frequency.
+    const axes: Axes = spread(from, 'y') < spread(from, 'x') / 2 ? 'time'
+        : spread(from, 'x') < spread(from, 'y') / 2 ? 'frequency'
+            : 'both';
+    const length = (fingers: Fingers) => (axes === 'both'
+        ? Math.hypot(spread(fingers, 'x'), spread(fingers, 'y'))
+        : spread(fingers, axes === 'time' ? 'x' : 'y'));
+
+    const zoomed = zoom(viewport, length(from) / Math.max(length(to), 0.01), start, axes, bounds);
+    return pan(zoomed, start.x - end.x, end.y - start.y, bounds);
+}
+
 /** Makes a range at least as wide as given, with its content in the middle if the bounds allow that. */
 export function widen({min, max}: Range, width: number, limit: number): Range {
     const padding = Math.max(0, (width - (max - min)) / 2);

@@ -24,15 +24,29 @@ import {Spectrogram} from './spectrogram';
 import {ToolRail} from './tool-rail';
 import {type Tool, toolEntries, tools} from './tools';
 import {useAnnotations, useLabelIndex} from './use-annotations';
+import {useNeighbours} from './use-neighbours';
 import {usePlayer} from './use-player';
-import {type Axes, type Bounds, initialViewport, type Range, reveal, timeRange, widen, zoom} from './viewport';
+import {
+    type Axes, type Bounds, initialViewport, type Range, reveal, startAt, timeRange, widen, zoom
+} from './viewport';
 
 const zoomStep = 1.5;
 const allLevels: Levels = [0, 255];
+/** How much of the last section stays visible when the spectrogram follows the sound. */
+const pageOverlap = 0.05;
+
+/** What stays the same when the next recording is opened. */
+type Preferences = {
+    tool: Tool;
+    levels: Levels;
+    primaryLabel?: Label;
+    secondaryLabel?: Label;
+};
 
 export default function AnnotationScreen() {
     const {projectId, fileId} = useParams() as {projectId: string; fileId: string};
     const {currentData, error} = useGetFileQuery({projectId, fileId});
+    const [preferences, setPreferences] = useState<Preferences>({tool: 'select', levels: allLevels});
     const isReady = currentData?.status === 'Ready' && currentData.duration && currentData.sampleRate;
 
     if (isReady) {
@@ -42,6 +56,8 @@ export default function AnnotationScreen() {
                 file={currentData}
                 duration={currentData.duration!}
                 maxFrequency={currentData.sampleRate! / 2}
+                preferences={preferences}
+                onPreferencesChange={changed => setPreferences(current => ({...current, ...changed}))}
             />
         );
     }
@@ -63,29 +79,40 @@ export default function AnnotationScreen() {
     );
 }
 
-function Workspace({file, duration, maxFrequency}: Bounds & {file: AudioFile}) {
+type WorkspaceProps = Bounds & {
+    file: AudioFile;
+    preferences: Preferences;
+    onPreferencesChange: (changed: Partial<Preferences>) => void;
+};
+
+function Workspace({file, duration, maxFrequency, preferences, onPreferencesChange}: WorkspaceProps) {
+    const {tool, levels, primaryLabel, secondaryLabel} = preferences;
     const {id: fileId, projectId} = file;
     const bounds = useMemo(() => ({duration, maxFrequency}), [duration, maxFrequency]);
     const [viewport, setViewport] = useState(() => initialViewport(bounds));
     const [colorMap, setColorMap] = useStoredState<ColorMapName>(
         'spectrogram-colors', 'oriole', value => Object.hasOwn(colorMaps, value));
-    const [levels, setLevels] = useState(allLevels);
 
     const audio = useRef<HTMLAudioElement>(null);
     const playbackBar = useRef<HTMLDivElement>(null);
-    const player = usePlayer({audioRef: audio, barRef: playbackBar, from: viewport.minT, to: viewport.maxT});
+    const player = usePlayer({
+        audioRef: audio,
+        barRef: playbackBar,
+        from: viewport.minT,
+        to: viewport.maxT,
+        onTurnPage: time => setViewport(current =>
+            startAt(current, time - pageOverlap * (current.maxT - current.minT), bounds))
+    });
+    const {listPath, place, previous, next} = useNeighbours(file);
 
     const {data: labels} = useGetProjectLabelsQuery(projectId);
     const labelIndex = useLabelIndex(labels);
     const colorOf = useCallback((name: string) => labelColor(labelIndex.get(name) ?? -1), [labelIndex]);
-    const [primaryLabel, setPrimaryLabel] = useState<Label>();
-    const [secondaryLabel, setSecondaryLabel] = useState<Label>();
     const labelInput = useRef<HTMLInputElement>(null);
 
-    const [tool, setTool] = useState<Tool>('select');
     const isLabelMissing = tool !== 'select' && !primaryLabel;
     const chooseTool = (newTool: Tool) => {
-        setTool(newTool);
+        onPreferencesChange({tool: newTool});
         if (newTool !== 'select' && !primaryLabel) labelInput.current?.focus();
     };
 
@@ -120,10 +147,10 @@ function Workspace({file, duration, maxFrequency}: Bounds & {file: AudioFile}) {
     const step = (direction: 1 | -1) => {
         const index = inOrder.findIndex(({id}) => id === selectedId);
         // Without a selection it starts with what is visible.
-        const next = index >= 0
+        const annotation = index >= 0
             ? inOrder[index + direction]
             : inOrder.find(({points}) => timeRange(points).max > viewport.minT);
-        if (next) select(next);
+        if (annotation) select(annotation);
     };
 
     const zoomBy = (axes: Axes, direction: 1 | -1) => setViewport(current =>
@@ -141,6 +168,9 @@ function Workspace({file, duration, maxFrequency}: Bounds & {file: AudioFile}) {
         Delete: removeSelected,
         Backspace: removeSelected,
         ' ': player.toggle,
+        e: selected && (() => player.playPart(timeRange(selected.points))),
+        n: next?.open,
+        b: previous?.open,
         ArrowLeft: () => player.step(-1),
         ArrowRight: () => player.step(1),
         '+': () => zoomBy('time', 1),
@@ -164,7 +194,10 @@ function Workspace({file, duration, maxFrequency}: Bounds & {file: AudioFile}) {
             <audio ref={audio} src={downloads.audio(fileId)} preload="metadata"/>
             <ControlBar
                 title={file.name}
-                backTo={`/projects/${projectId}/files`}
+                backTo={listPath}
+                place={place}
+                previous={previous}
+                next={next}
                 isPlaying={player.isPlaying}
                 onPlay={player.toggle}
                 onZoom={zoomBy}
@@ -175,7 +208,7 @@ function Workspace({file, duration, maxFrequency}: Bounds & {file: AudioFile}) {
                             title={isLabelMissing ? 'Choose a label first' : 'Label for new annotations'}
                             labels={labels?.primary ?? []}
                             value={primaryLabel}
-                            onChange={setPrimaryLabel}
+                            onChange={label => onPreferencesChange({primaryLabel: label})}
                             colorOf={colorOf}
                             inputRef={labelInput}
                             isMissing={isLabelMissing}
@@ -185,7 +218,7 @@ function Workspace({file, duration, maxFrequency}: Bounds & {file: AudioFile}) {
                                 title="Secondary label"
                                 labels={labels.secondary}
                                 value={secondaryLabel}
-                                onChange={setSecondaryLabel}
+                                onChange={label => onPreferencesChange({secondaryLabel: label})}
                             />
                         )}
                     </>
@@ -196,7 +229,7 @@ function Workspace({file, duration, maxFrequency}: Bounds & {file: AudioFile}) {
                             value={{name: colorMap, levels}}
                             onChange={colors => {
                                 setColorMap(colors.name);
-                                setLevels(colors.levels);
+                                onPreferencesChange({levels: colors.levels});
                             }}
                         />
                         <HelpDialog/>
@@ -247,16 +280,15 @@ function Workspace({file, duration, maxFrequency}: Bounds & {file: AudioFile}) {
                         colorOf={colorOf}
                         bounds={bounds}
                         visible={{min: viewport.minT, max: viewport.maxT}}
-                        onMove={start => setViewport(current => {
-                            const length = current.maxT - current.minT;
-                            const {min, max} = widen({min: start, max: start + length}, 0, duration);
-                            return {...current, minT: min, maxT: max};
-                        })}
+                        onMove={start => setViewport(current => startAt(current, start, bounds))}
                     />
                     <Box sx={{fontSize: 12, color: isLabelMissing ? 'error.main' : 'text.secondary', pl: '62px'}}>
                         {isLabelMissing ? 'Choose a label first. ' : ''}{tools[tool].hint}
                         <Box component="span" sx={{'@media (pointer: coarse)': {display: 'none'}}}>
                             {' '}Ctrl + scroll zooms, Shift + scroll moves.
+                        </Box>
+                        <Box component="span" sx={{display: 'none', '@media (pointer: coarse)': {display: 'inline'}}}>
+                            {' '}Two fingers move and zoom.
                         </Box>
                     </Box>
                 </Box>
@@ -287,6 +319,7 @@ function Workspace({file, duration, maxFrequency}: Bounds & {file: AudioFile}) {
                             onChange={change => void edit(selected, change)}
                             onDelete={() => void remove(selected)}
                             onZoom={() => zoomTo(selected)}
+                            onPlay={() => player.playPart(timeRange(selected.points))}
                         />
                     )}
                     {tab === 'annotations' ? (

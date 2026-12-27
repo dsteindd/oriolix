@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {initialViewport, pan, reveal, toPoint, toPosition, type Viewport, widen, zoom} from './viewport';
+import {initialViewport, type Fingers, pan, pinch, reveal, startAt, toPoint, toPosition, type Viewport, widen, zoom} from './viewport';
 
 const bounds = {duration: 100, maxFrequency: 22050};
 const viewport: Viewport = {minT: 10, maxT: 20, minF: 1000, maxF: 8000};
@@ -75,5 +75,23 @@ describe('viewport', () => {
         expectClose(reveal(viewport, {min: 50, max: 52}, bounds), {...viewport, minT: 46, maxT: 56});
         expectClose(reveal(viewport, {min: 98, max: 99}, bounds), {...viewport, minT: 90, maxT: 100});
         expectClose(reveal(viewport, {min: 40, max: 60}, bounds), {...viewport, minT: 35, maxT: 65});
+    });
+
+    it('keeps the sound below the fingers', () => {
+        const from: Fingers = [{x: 0.4, y: 0.5}, {x: 0.6, y: 0.5}];
+        const to: Fingers = [{x: 0.3, y: 0.5}, {x: 0.9, y: 0.5}];
+        const zoomed = pinch(viewport, from, to, bounds);
+        expect(toPoint(to[0], zoomed).time).toBeCloseTo(toPoint(from[0], viewport).time);
+        expect(toPoint(to[1], zoomed).time).toBeCloseTo(toPoint(from[1], viewport).time);
+        expect([zoomed.minF, zoomed.maxF]).toEqual([expect.closeTo(viewport.minF), expect.closeTo(viewport.maxF)]);
+
+        const upright = pinch(viewport, [{x: 0.5, y: 0.4}, {x: 0.5, y: 0.6}], [{x: 0.5, y: 0.2}, {x: 0.5, y: 0.8}], bounds);
+        expect(upright.maxT - upright.minT).toBeCloseTo(viewport.maxT - viewport.minT);
+        expect(upright.maxF - upright.minF).toBeLessThan(viewport.maxF - viewport.minF);
+    });
+
+    it('starts at a time as far as the recording goes', () => {
+        expect(startAt(viewport, 50, bounds)).toMatchObject({minT: 50, maxT: 60});
+        expect(startAt(viewport, 98, bounds)).toMatchObject({minT: 90, maxT: 100});
     });
 });

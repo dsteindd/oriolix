@@ -16,9 +16,12 @@ const groups: {title: string; commands: {keys: string[]; description: string}[]}
             {keys: ['Alt', 'Shift', 'Scroll'], description: 'Move in frequency'},
             {keys: ['Ctrl', 'Scroll'], description: 'Zoom in time'},
             {keys: ['Ctrl', 'Shift', 'Scroll'], description: 'Zoom in frequency'},
+            {keys: ['Two fingers'], description: 'Move and zoom on touch screens'},
             {keys: ['+'], description: 'Zoom in'},
             {keys: ['-'], description: 'Zoom out'},
-            {keys: ['0'], description: 'Back to the start and all frequencies'}
+            {keys: ['0'], description: 'Back to the start and all frequencies'},
+            {keys: ['N'], description: 'Next recording'},
+            {keys: ['B'], description: 'Previous recording'}
         ]
     },
     {
@@ -42,7 +45,8 @@ const groups: {title: string; commands: {keys: string[]; description: string}[]}
     {
         title: 'Listen',
         commands: [
-            {keys: ['Space'], description: 'Play or pause the visible section'},
+            {keys: ['Space'], description: 'Play or pause. The spectrogram follows'},
+            {keys: ['E'], description: 'Play only the selected annotation'},
             {keys: ['←'], description: 'Move the playback position back'},
             {keys: ['→'], description: 'Move the playback position forward'}
         ]

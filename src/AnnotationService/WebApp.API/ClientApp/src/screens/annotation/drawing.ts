@@ -12,6 +12,8 @@ export type Drawing = {
 
 export type DrawingAction =
     | {type: 'press' | 'move' | 'release'; point: Point}
+    /** Takes back a press that turned out to be the first finger of two. */
+    | {type: 'retract'}
     | {type: 'reset'};
 
 export const emptyDrawing: Drawing = {vertices: [], isPressed: false};
@@ -20,6 +22,10 @@ export const emptyDrawing: Drawing = {vertices: [], isPressed: false};
 export function drawingReducer(tool: DrawingTool | undefined, drawing: Drawing, action: DrawingAction): Drawing {
     if (action.type === 'reset') return emptyDrawing;
     if (!tool) return drawing;
+    if (action.type === 'retract') {
+        if (tool !== 'polygon') return emptyDrawing;
+        return drawing.isPressed ? {vertices: drawing.vertices.slice(0, -1), isPressed: false} : drawing;
+    }
 
     const {vertices, isPressed} = drawing;
     const {type, point} = action;

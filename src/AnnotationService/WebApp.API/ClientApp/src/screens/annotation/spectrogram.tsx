@@ -11,7 +11,7 @@ import {type Drawing, type DrawingAction, drawingReducer, emptyDrawing, finish} 
 import {type Handle, handlesOf, move, reshape} from './editing';
 import {SpectrogramImage} from './spectrogram-image';
 import type {Tool} from './tools';
-import {type Bounds, pan, toPoint, type Viewport, zoom} from './viewport';
+import {type Bounds, type Fingers, pan, pinch, type Position, toPoint, type Viewport, zoom} from './viewport';
 
 // Pointers move a little during a click.
 const clickDistance = 4;
@@ -52,6 +52,9 @@ export function Spectrogram({
 }: SpectrogramProps) {
     const [measureRef, size] = useElementSize();
     const surface = useRef<SVGSVGElement>(null);
+    /** Where the fingers on the screen are, and where they were when the second one came. */
+    const fingers = useRef(new Map<number, Position>());
+    const [pinchStart, setPinchStart] = useState<{viewport: Viewport; fingers: Fingers}>();
     const [cursor, setCursor] = useState<AnnotationPoint>();
     const [gesture, setGesture] = useState<Gesture>();
     /** The annotation that is being changed, as it would be after releasing the pointer. */
@@ -148,7 +151,15 @@ export function Spectrogram({
         const element = surface.current!;
         const listener = (event: WheelEvent) => handleWheel(event);
         element.addEventListener('wheel', listener, {passive: false});
-        return () => element.removeEventListener('wheel', listener);
+        // Two fingers never scroll the page. One finger still does.
+        const keepPage = (event: TouchEvent) => {
+            if (event.touches.length > 1 && event.cancelable) event.preventDefault();
+        };
+        element.addEventListener('touchmove', keepPage, {passive: false});
+        return () => {
+            element.removeEventListener('wheel', listener);
+            element.removeEventListener('touchmove', keepPage);
+        };
     }, []);
 
     const pressTool = (point: AnnotationPoint) => {
@@ -173,6 +184,18 @@ export function Spectrogram({
         const isPanning = event.button === 1 || (event.button === 0 && event.altKey);
         if (event.button !== 0 && !isPanning) return;
         event.currentTarget.setPointerCapture(event.pointerId);
+        if (event.pointerType === 'touch') {
+            fingers.current.set(event.pointerId, positionOf(event));
+            if (fingers.current.size > 1) {
+                dispatch({type: 'retract'});
+                setGesture(undefined);
+                setEdited(undefined);
+                if (fingers.current.size === 2) {
+                    setPinchStart({viewport, fingers: [...fingers.current.values()] as Fingers});
+                }
+                return;
+            }
+        }
         const start = {x: event.clientX, y: event.clientY, hasMoved: false};
         const point = pointOf(event);
 
@@ -204,6 +227,14 @@ export function Spectrogram({
         handle ? reshape(annotation.points, handle, point) : move(annotation.points, from, point, bounds);
 
     const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
+        if (fingers.current.has(event.pointerId)) fingers.current.set(event.pointerId, positionOf(event));
+        if (pinchStart) {
+            if (fingers.current.size === 2) {
+                const now = [...fingers.current.values()] as Fingers;
+                onViewportChange(pinch(pinchStart.viewport, pinchStart.fingers, now, bounds));
+            }
+            return;
+        }
         const point = pointOf(event);
         setCursor(point);
         if (!gesture) {
@@ -222,7 +253,15 @@ export function Spectrogram({
         }
     };
 
+    /** Tells whether the finger was one of two. The last one does nothing until it is lifted as well. */
+    const liftFinger = ({pointerId}: PointerEvent) => {
+        fingers.current.delete(pointerId);
+        if (pinchStart && fingers.current.size === 0) setPinchStart(undefined);
+        return pinchStart !== undefined;
+    };
+
     const handlePointerUp = (event: PointerEvent<SVGSVGElement>) => {
+        if (liftFinger(event)) return;
         const point = pointOf(event);
         if (gesture) {
             setGesture(undefined);
@@ -237,7 +276,8 @@ export function Spectrogram({
         }
     };
 
-    const handlePointerCancel = () => {
+    const handlePointerCancel = (event: PointerEvent) => {
+        if (liftFinger(event)) return;
         setGesture(undefined);
         setEdited(undefined);
         if (drawingTool !== 'polygon') dispatch({type: 'reset'});
@@ -275,7 +315,8 @@ export function Spectrogram({
                         cursor: drawingTool ? 'crosshair' : gesture?.hasMoved ? 'grabbing' : 'grab',
                         // Fingers can still scroll the page up and down where nothing is drawn.
                         touchAction: drawingTool ? 'none' : 'pan-y',
-                        '& g:hover > .annotation-outline': {fillOpacity: 0.18}
+                        '& g:hover > .annotation-outline': {fillOpacity: 0.18},
+                        '@media (pointer: coarse)': {'& .handle-area': {strokeWidth: 20}}
                     }}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}

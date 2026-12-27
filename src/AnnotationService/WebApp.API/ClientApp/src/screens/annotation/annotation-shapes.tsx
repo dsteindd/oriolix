@@ -118,7 +118,8 @@ export function EditHandles({points, viewport, size}: EditHandlesProps) {
         const [[x, y]] = toPixels([handle.point], viewport, size);
         return (
             <g key={index} data-handle={index} cursor={cursorOf(handle)} style={{touchAction: 'none'}} pointerEvents="all">
-                <rect x={x - 9} y={y - 9} width={18} height={18} fill="none"/>
+                {/* Its border makes it larger for fingers. */}
+                <rect className="handle-area" x={x - 9} y={y - 9} width={18} height={18} fill="none" stroke="transparent" strokeWidth={0}/>
                 <rect x={x - 4.5} y={y - 4.5} width={9} height={9} rx={2} fill="#fff" stroke="#0c111b" strokeWidth={1.5}/>
             </g>
         );
