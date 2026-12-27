@@ -25,7 +25,14 @@ public class ClassifyFileCommandHandler(
         var network = await context.NetworkModels
             .VisibleTo(user.UserId)
             .Where(nm => nm.Id == request.NetworkModelId)
-            .Select(nm => new { nm.Id, nm.Format, nm.FrameDuration, nm.FrameOverlap })
+            .Select(nm => new
+            {
+                nm.Id,
+                nm.Format,
+                nm.FrameDuration,
+                nm.FrameOverlap,
+                Labels = nm.Labels.OrderBy(l => l.Index).Select(l => l.Label).ToList()
+            })
             .SingleOrNotFoundAsync("Network model", request.NetworkModelId, cancellationToken);
 
         var file = await context.AudioFiles
@@ -49,6 +56,7 @@ public class ClassifyFileCommandHandler(
             await eventBus.PublishAsync(new ClassificationRequestedIntegrationEvent(
                 network.Id,
                 networkModelStorage.GetModelUri(network.Id, network.Format),
+                network.Labels,
                 file.Id,
                 audioFileStorage.GetAudioFileUri(file.Id, file.Format),
                 network.FrameDuration,
