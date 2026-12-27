@@ -1,11 +1,11 @@
-version: "3.7"
-
+# The reverse proxy runs outside of this file. It reaches the web app through the network "nginx-proxy".
 
 services:
   web-app:
     environment:
-      VIRTUAL_HOST: oriolix.davidst.de,oriolix.com, oriolix.org
-      LETSENCRYPT_HOST: oriolix.davidst.de, oriolix.com, oriolix.org
+      VIRTUAL_HOST: oriolix.davidst.de,oriolix.com,oriolix.org
+      VIRTUAL_PORT: 8080
+      LETSENCRYPT_HOST: oriolix.davidst.de,oriolix.com,oriolix.org
       LETSENCRYPT_EMAIL: support@oriolix.davidst.de
       SmtpSettings__FromEmail: ${smtpFromEmail?err}
       SmtpSettings__FromName: ${smtpFromName?err}
@@ -14,22 +14,19 @@ services:
       SmtpSettings__Port: ${smtpPort:-587}
       SmtpSettings__Credentials__UserName: ${smtpUserName?err}
       SmtpSettings__Credentials__Password: ${smtpPassword?err}
-    ports:
-      - "80"
-    restart: always
-  mariadb:
-    ports:
-      - "3306"
-    restart: always
-  clamav-server:
-    restart: always
-  rabbit-mq:
+    networks:
+      - nginx-proxy
     restart: always
   processor:
     restart: always
-       
+  rabbit-mq:
+    restart: always
+  mariadb:
+    restart: always
+  clamav-server:
+    restart: always
+
 networks:
   nginx-proxy:
     external: true
-  webnetwork:
-    driver: bridge
+    name: nginx-proxy

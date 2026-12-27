@@ -258,3 +258,7 @@ rabbit-mq-logs
 **/acme.sh
 
 src/python-worker/config.py
+
+# Python
+__pycache__/
+.pytest_cache/

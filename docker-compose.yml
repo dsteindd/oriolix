@@ -1,130 +1,127 @@
-version: "3.7"
-
+# The common part of all environments. It is combined with one of the docker-compose.*.yml files, see README.md.
 
 services:
+  web-app:
+    container_name: annotation-app
+    image: annotation-app:1.0
+    build:
+      context: ./src/AnnotationService
+      dockerfile: ./WebApp.API/Dockerfile
+      args:
+        VITE_CLASSIFICATION: ${classification:-false}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      AdminConfiguration__Mail: ${adminMail?err}
+      AdminConfiguration__Password: ${adminPassword?err}
+      ConnectionStrings__DefaultConnection: "server=mariadb;Database=AnnotationDb;user=${appUser?err};password=${appUserPassword?err}"
+      DataProtectionConfiguration__CertPassword: ${dataProtectionCertPassword?err}
+      FileSystemSettings__PathPrefix: uploads
+      ClamAVConfiguration__Server: clamav-server
+      ClamAVConfiguration__Port: 3310
+      RabbitMQSettings__EventBusUserName: ${rabbitUser?err}
+      RabbitMQSettings__EventBusPassword: ${rabbitPwd?err}
+      RabbitMQSettings__EventBusConnection: event-queue
+      RabbitMQSettings__EventBusRetryCount: 5
+      RabbitMQSettings__SubscriptionClientName: Annotations
+    volumes:
+      - "./uploads:/app/uploads"
+      - "./logs:/app/logs"
+      - "./temp-keys:/app/temp-keys"
+      - "./certs/data-protection-cert.pfx:/app/certs/data-protection-cert.pfx:ro"
+    networks:
+      - webnetwork
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      rabbit-mq:
+        condition: service_healthy
+      clamav-server:
+        condition: service_healthy
+    restart: unless-stopped
+
   processor:
     container_name: python-processor
     image: processor:1.0
     build:
       context: ./src/python-worker
-      dockerfile: ./Dockerfile
-    entrypoint: sh -c "/wait && python3 -u consumer.py"
     environment:
       RABBITMQ_HOST: event-queue
-      RABBITMQ_USER: $rabbitUser
-      RABBITMQ_PWD: $rabbitPwd
-      MARIADB_HOST: mariadb
-      MARIADB_USER: $appUser
-      MARIADB_PWD: $appUserPassword
-      AUDIO_BASE_DIR: uploads
-      NETWORK_BASE_DIR: uploads/networks
-      WAIT_HOSTS: event-queue:5672
-      WAIT_HOSTS_TIMEOUT: 120
-      WAIT_SLEEP_INTERVALL: 10
-      WAIT_HOST_CONNECT_TIMEOUT: 10
-    depends_on:
-      - rabbit-mq
-      - mariadb
+      RABBITMQ_USER: ${rabbitUser?err}
+      RABBITMQ_PWD: ${rabbitPwd?err}
+      # Networks only work with the settings they were trained with.
+      N_FFT: ${nFft:-2048}
+      SPEC_OVERLAP: ${specOverlap:-75}
+      N_MELS: ${nMels:-256}
+    volumes:
+      - "./uploads:/app/uploads"
     networks:
       - webnetwork
-    volumes:
-      - "${PWD}/uploads:/app/uploads"
+    depends_on:
+      rabbit-mq:
+        condition: service_healthy
     restart: unless-stopped
+
   rabbit-mq:
-    image: rabbitmq:3-management
-    ports:
-      - "8080:15672"
-      - "5672"
     container_name: event-queue
+    # RabbitMQ stores its data under this name.
     hostname: event-queue
+    image: rabbitmq:4-management
     environment:
-      RABBITMQ_DEFAULT_USER: $rabbitUser
-      RABBITMQ_DEFAULT_PASS: $rabbitPwd
-    networks:
-      webnetwork:
-        aliases:
-          - event-queue
-    volumes:
-      - "${PWD}/rabbit-mq-data:/var/lib/rabbitmq/mnesia/"
-      - "${PWD}/rabbit-mq-logs:/var/log/rabbitmq/mnesia"
-    restart: unless-stopped
-  web-app:
-    image: annotation-app:1.0
-    build:
-      context: ./src/AnnotationService
-      dockerfile: ./WebApp.API/Dockerfile
-    entrypoint: sh -c "/wait && dotnet WebApp.API.dll"
-    environment:
-      ASPNETCORE_ENVIRONMENT: Production
-      ASPNETCORE_HOSTINGSTARTUPASSEMBLIES: Microsoft.AspNetCore.SpaProxy
-      AdminConfiguration__Mail: $adminMail
-      AdminConfiguration__Password: $adminPassword
-      IdentityServer__Key__Type: Development
-      ConnectionStrings__DefaultConnection: 'server=mariadb;Database=AnnotationDb;user=$appUser;
-            password=$appUserPassword'
-      FileSystemSettings__PathPrefix: 'uploads'
-      ClamAVConfiguration__Server: 'clamav-server'
-      ClamAVConfiguration__Port: 3310
-      IdentityServerConfiguration__CertPassword: $is4certPassword
-      DataProtectionConfiguration__CertPassword: $dataProtectionCertPassword
-      RabbitMQSettings__EventBusUserName: $rabbitUser
-      RabbitMQSettings__EventBusPassword: $rabbitPwd
-      RabbitMQSettings__EventBusConnection: event-queue
-      RabbitMQSettings__EventBusRetryCount: 5
-      RabbitMQSettings__SubscriptionClientName: Annotations
-      WAIT_HOSTS: mariadb:3306, clamav-server:3310, event-queue:5672
-      WAIT_HOSTS_TIMEOUT: 120
-      WAIT_SLEEP_INTERVALL: 10
-      WAIT_HOST_CONNECT_TIMEOUT: 10
-    networks:
-      - nginx-proxy
-      - webnetwork
-    depends_on:
-      - mariadb
-      - rabbit-mq
-    volumes:
-      - "${PWD}/uploads:/app/uploads"
-      - "${PWD}/logs:/app/logs"
-      - "${PWD}/temp-keys:/app/temp-keys"
-      - "${PWD}/certs/data-protection-cert.pfx:/app/certs/data-protection-cert.pfx"
-      - "${PWD}/certs/identity-server-cert.pfx:/app/certs/identity-server-cert.pfx"
-    container_name: annotation-app
-    restart: unless-stopped
-  mariadb:
-    image: mariadb:10.5
-    environment:
-      MYSQL_ROOT_PASSWORD: $mariaRootPassword
-      MYSQL_DATABASE: AnnotationDb
-      MYSQL_USER: $appUser
-      MYSQL_PASSWORD: $appUserPassword
-    networks:
-      webnetwork:
-        aliases:
-          - mariadb
-    volumes:
-      - "${PWD}/mariadb-data:/var/lib/mysql"
-    container_name: annotation-db
-    restart: unless-stopped
-  clamav-server:
-    image: mkodockx/docker-clamav:alpine
+      RABBITMQ_DEFAULT_USER: ${rabbitUser?err}
+      RABBITMQ_DEFAULT_PASS: ${rabbitPwd?err}
+      # Classifying a long recording can take longer than the 30 minutes after which a message is taken away.
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: -rabbit consumer_timeout 21600000
     ports:
-      - "3310"
+      - "127.0.0.1:8080:15672"
     volumes:
-      - "clamav:/var/lib/clamav:rw"
+      - "./rabbit-mq-data:/var/lib/rabbitmq/mnesia/"
     networks:
-      webnetwork:
-        aliases:
-          - clamav-server
+      - webnetwork
+    healthcheck:
+      test: rabbitmq-diagnostics -q check_port_connectivity
+      interval: 10s
+      timeout: 10s
+      retries: 12
+    restart: unless-stopped
+
+  mariadb:
+    container_name: annotation-db
+    image: mariadb:11.8
+    environment:
+      MARIADB_ROOT_PASSWORD: ${mariaRootPassword?err}
+      MARIADB_DATABASE: AnnotationDb
+      MARIADB_USER: ${appUser?err}
+      MARIADB_PASSWORD: ${appUserPassword?err}
+      # Upgrades the data of an older version when the container starts.
+      MARIADB_AUTO_UPGRADE: 1
+    volumes:
+      - "./mariadb-data:/var/lib/mysql"
+    networks:
+      - webnetwork
+    healthcheck:
+      test: healthcheck.sh --connect --innodb_initialized
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  clamav-server:
     container_name: clamav-scanner
-    
+    image: clamav/clamav:1.5
+    environment:
+      # Not less than ClamAVConfiguration:MaxStreamSizeMegabytes, or large recordings are rejected.
+      CLAMD_CONF_StreamMaxLength: 1024M
+      CLAMD_CONF_MaxScanSize: 1024M
+      CLAMD_CONF_MaxFileSize: 1024M
+    volumes:
+      - "clamav:/var/lib/clamav"
+    networks:
+      - webnetwork
+    restart: unless-stopped
+
 networks:
   webnetwork:
     driver: bridge
-  nginx-proxy:
-    external: true 
-    name: nginx-proxy  
-
 
 volumes:
   clamav:
-    null

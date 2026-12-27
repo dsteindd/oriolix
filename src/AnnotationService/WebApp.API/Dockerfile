@@ -1,34 +1,22 @@
-﻿FROM mcr.microsoft.com/dotnet/aspnet:6.0 AS base
-WORKDIR /app
-EXPOSE 80
-EXPOSE 443
-
-FROM mcr.microsoft.com/dotnet/sdk:6.0 AS build
-
-# Install Node.js
-RUN curl -fsSL https://deb.nodesource.com/setup_16.x | bash - \
-    && apt-get install -y \
-        nodejs \
-    && rm -rf /var/lib/apt/lists/* 
-
+FROM node:24-alpine AS spa
 WORKDIR /src
-COPY WebApp.API/WebApp.API.csproj WebApp.API/
-RUN dotnet restore "WebApp.API/WebApp.API.csproj"
-COPY WebApp.API/ ./WebApp.API/
-WORKDIR "/src/WebApp.API"
-RUN dotnet build "WebApp.API.csproj" -c Release -o /app/build
+COPY WebApp.API/ClientApp/package.json WebApp.API/ClientApp/package-lock.json ./
+RUN npm ci
+COPY WebApp.API/ClientApp/ ./
+# "true" offers neural networks and the classification of files in the user interface.
+ARG VITE_CLASSIFICATION=false
+RUN npm run build
 
-FROM build AS publish
-RUN dotnet publish "WebApp.API.csproj" -c Release -o /app/publish
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY WebApp.API/WebApp.API.csproj ./
+RUN dotnet restore
+COPY WebApp.API/ ./
+RUN dotnet publish --no-restore -c Release -o /app -p:SkipSpa=true
 
-FROM base AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
-COPY --from=publish /app/publish .
-
-COPY WebApp.API/assets/species.csv ./assets/species.csv
-
-ENV WAIT_VERSION 2.7.2
-ADD https://github.com/ufoscout/docker-compose-wait/releases/download/$WAIT_VERSION/wait /wait
-RUN chmod +x /wait
-
+EXPOSE 8080
+COPY --from=build /app ./
+COPY --from=spa /src/build ./wwwroot
 ENTRYPOINT ["dotnet", "WebApp.API.dll"]
