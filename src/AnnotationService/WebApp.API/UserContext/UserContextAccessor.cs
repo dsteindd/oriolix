@@ -1,50 +1,15 @@
-using IdentityModel;
+using System.Security.Claims;
 using WebApp.API.Configuration;
-using WebApp.API.Models;
 
 namespace WebApp.API.UserContext;
 
-public class UserContextAccessor : IUserContextAccessor
+public class UserContextAccessor(IHttpContextAccessor httpContextAccessor) : IUserContextAccessor
 {
-    private readonly IHttpContextAccessor _httpContextAccessor;
+    private ClaimsPrincipal? User => httpContextAccessor.HttpContext?.User;
 
-    public UserContextAccessor(IHttpContextAccessor httpContextAccessor)
-    {
-        _httpContextAccessor = httpContextAccessor;
-    }
+    public Guid UserId => Guid.TryParse(User?.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+        ? id
+        : throw new InvalidOperationException("There is no signed in user");
 
-    public Guid UserId
-    {
-        get
-        {
-            if (_httpContextAccessor
-                    .HttpContext?
-                    .User
-                    .Claims
-                    .SingleOrDefault(x => x.Type.Equals(JwtClaimTypes.Subject))?
-                    .Value != null)
-                return Guid.Parse(_httpContextAccessor
-                    .HttpContext
-                    .User
-                    .Claims
-                    .Single(x => x.Type.Equals(JwtClaimTypes.Subject))
-                    .Value);
-
-            throw new InvalidOperationException("User context is not available");
-        }
-    }
-
-    public bool HasUserId => _httpContextAccessor
-        .HttpContext?
-        .User
-        .Claims
-        .SingleOrDefault(x => x.Type.Equals(JwtClaimTypes.Subject))?
-        .Value != null;
-
-    public bool IsAvailable => _httpContextAccessor.HttpContext != null;
-
-    public bool IsAdmin => _httpContextAccessor
-        .HttpContext?
-        .User
-        .IsInRole(Roles.Admin) ?? false;
+    public bool IsAdmin => User?.IsInRole(Roles.Admin) ?? false;
 }

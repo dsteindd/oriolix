@@ -2,6 +2,7 @@
 using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using WebApp.API.Data;
 
@@ -16,117 +17,18 @@ namespace WebApp.API.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "6.0.6")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
-            modelBuilder.Entity("IdentityServer4.EntityFramework.Entities.DeviceFlowCodes", b =>
-                {
-                    b.Property<string>("UserCode")
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)");
-
-                    b.Property<string>("ClientId")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)");
-
-                    b.Property<DateTime>("CreationTime")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<string>("Data")
-                        .IsRequired()
-                        .HasMaxLength(50000)
-                        .HasColumnType("longtext");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)");
-
-                    b.Property<string>("DeviceCode")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)");
-
-                    b.Property<DateTime?>("Expiration")
-                        .IsRequired()
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<string>("SessionId")
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar(100)");
-
-                    b.Property<string>("SubjectId")
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)");
-
-                    b.HasKey("UserCode");
-
-                    b.HasIndex("DeviceCode")
-                        .IsUnique();
-
-                    b.HasIndex("Expiration");
-
-                    b.ToTable("DeviceCodes", (string)null);
-                });
-
-            modelBuilder.Entity("IdentityServer4.EntityFramework.Entities.PersistedGrant", b =>
-                {
-                    b.Property<string>("Key")
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)");
-
-                    b.Property<string>("ClientId")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)");
-
-                    b.Property<DateTime?>("ConsumedTime")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<DateTime>("CreationTime")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<string>("Data")
-                        .IsRequired()
-                        .HasMaxLength(50000)
-                        .HasColumnType("longtext");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)");
-
-                    b.Property<DateTime?>("Expiration")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<string>("SessionId")
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar(100)");
-
-                    b.Property<string>("SubjectId")
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)");
-
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("varchar(50)");
-
-                    b.HasKey("Key");
-
-                    b.HasIndex("Expiration");
-
-                    b.HasIndex("SubjectId", "ClientId", "Type");
-
-                    b.HasIndex("SubjectId", "SessionId", "Type");
-
-                    b.ToTable("PersistedGrants", (string)null);
-                });
+            MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("ClaimType")
                         .HasColumnType("longtext");
@@ -149,6 +51,8 @@ namespace WebApp.API.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("ClaimType")
                         .HasColumnType("longtext");
@@ -219,6 +123,34 @@ namespace WebApp.API.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("UserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("WebApp.API.Models.Annotations.Annotation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("AnnotatorId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Confidence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnnotatorId");
+
+                    b.HasIndex("FileId");
+
+                    b.ToTable("Annotation", (string)null);
                 });
 
             modelBuilder.Entity("WebApp.API.Models.ApplicationRole", b =>
@@ -579,6 +511,98 @@ namespace WebApp.API.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("WebApp.API.Models.Annotations.Annotation", b =>
+                {
+                    b.HasOne("WebApp.API.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("AnnotatorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("WebApp.API.Models.AudioFiles.AudioFile", null)
+                        .WithMany("Annotations")
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsOne("WebApp.API.Models.Annotations.AnnotationLabel", "Primary", b1 =>
+                        {
+                            b1.Property<Guid>("AnnotationId")
+                                .HasColumnType("char(36)");
+
+                            b1.Property<string>("AltName")
+                                .HasColumnType("longtext")
+                                .HasColumnName("PrimaryAltName");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasColumnType("longtext")
+                                .HasColumnName("PrimaryLabelName");
+
+                            b1.HasKey("AnnotationId");
+
+                            b1.ToTable("Annotation");
+
+                            b1.WithOwner()
+                                .HasForeignKey("AnnotationId");
+                        });
+
+                    b.OwnsOne("WebApp.API.Models.Annotations.AnnotationLabel", "Secondary", b1 =>
+                        {
+                            b1.Property<Guid>("AnnotationId")
+                                .HasColumnType("char(36)");
+
+                            b1.Property<string>("AltName")
+                                .HasColumnType("longtext")
+                                .HasColumnName("SecondaryAltName");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasColumnType("longtext")
+                                .HasColumnName("SecondaryLabelName");
+
+                            b1.HasKey("AnnotationId");
+
+                            b1.ToTable("Annotation");
+
+                            b1.WithOwner()
+                                .HasForeignKey("AnnotationId");
+                        });
+
+                    b.OwnsMany("WebApp.API.Models.Annotations.PolygonPoint", "Points", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("char(36)");
+
+                            b1.Property<Guid>("AnnotationId")
+                                .HasColumnType("char(36)");
+
+                            b1.Property<double>("Frequency")
+                                .HasColumnType("double");
+
+                            b1.Property<int>("Index")
+                                .HasColumnType("int");
+
+                            b1.Property<double>("Time")
+                                .HasColumnType("double");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("AnnotationId");
+
+                            b1.ToTable("PolygonPoints", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("AnnotationId");
+                        });
+
+                    b.Navigation("Points");
+
+                    b.Navigation("Primary")
+                        .IsRequired();
+
+                    b.Navigation("Secondary");
+                });
+
             modelBuilder.Entity("WebApp.API.Models.ApplicationUser", b =>
                 {
                     b.OwnsOne("WebApp.API.Models.Address", "Address", b1 =>
@@ -623,124 +647,6 @@ namespace WebApp.API.Migrations
                     b.HasOne("WebApp.API.Models.Projects.Project", null)
                         .WithMany("Files")
                         .HasForeignKey("ProjectId");
-
-                    b.OwnsMany("WebApp.API.Models.Annotations.Annotation", "Annotations", b1 =>
-                        {
-                            b1.Property<Guid>("Id")
-                                .HasColumnType("char(36)");
-
-                            b1.Property<Guid?>("AnnotatorId")
-                                .HasColumnType("char(36)");
-
-                            b1.Property<int>("Confidence")
-                                .ValueGeneratedOnAdd()
-                                .HasColumnType("int")
-                                .HasDefaultValue(5);
-
-                            b1.Property<DateTime>("CreatedAt")
-                                .HasColumnType("datetime(6)");
-
-                            b1.Property<Guid>("FileId")
-                                .HasColumnType("char(36)");
-
-                            b1.HasKey("Id");
-
-                            b1.HasIndex("AnnotatorId");
-
-                            b1.HasIndex("FileId");
-
-                            b1.ToTable("Annotation");
-
-                            b1.HasOne("WebApp.API.Models.ApplicationUser", null)
-                                .WithMany()
-                                .HasForeignKey("AnnotatorId")
-                                .OnDelete(DeleteBehavior.SetNull);
-
-                            b1.WithOwner("File")
-                                .HasForeignKey("FileId");
-
-                            b1.OwnsOne("WebApp.API.Models.Annotations.AnnotationLabel", "Primary", b2 =>
-                                {
-                                    b2.Property<Guid>("AnnotationId")
-                                        .HasColumnType("char(36)");
-
-                                    b2.Property<string>("AltName")
-                                        .HasColumnType("longtext")
-                                        .HasColumnName("PrimaryAltName");
-
-                                    b2.Property<string>("Name")
-                                        .IsRequired()
-                                        .HasColumnType("longtext")
-                                        .HasColumnName("PrimaryLabelName");
-
-                                    b2.HasKey("AnnotationId");
-
-                                    b2.ToTable("Annotation");
-
-                                    b2.WithOwner()
-                                        .HasForeignKey("AnnotationId");
-                                });
-
-                            b1.OwnsOne("WebApp.API.Models.Annotations.AnnotationLabel", "Secondary", b2 =>
-                                {
-                                    b2.Property<Guid>("AnnotationId")
-                                        .HasColumnType("char(36)");
-
-                                    b2.Property<string>("AltName")
-                                        .HasColumnType("longtext")
-                                        .HasColumnName("SecondaryAltName");
-
-                                    b2.Property<string>("Name")
-                                        .IsRequired()
-                                        .HasColumnType("longtext")
-                                        .HasColumnName("SecondaryLabelName");
-
-                                    b2.HasKey("AnnotationId");
-
-                                    b2.ToTable("Annotation");
-
-                                    b2.WithOwner()
-                                        .HasForeignKey("AnnotationId");
-                                });
-
-                            b1.OwnsMany("WebApp.API.Models.Annotations.PolygonPoint", "Points", b2 =>
-                                {
-                                    b2.Property<Guid>("Id")
-                                        .HasColumnType("char(36)");
-
-                                    b2.Property<Guid>("AnnotationId")
-                                        .HasColumnType("char(36)");
-
-                                    b2.Property<double>("Frequency")
-                                        .HasColumnType("double");
-
-                                    b2.Property<int>("Index")
-                                        .HasColumnType("int");
-
-                                    b2.Property<double>("Time")
-                                        .HasColumnType("double");
-
-                                    b2.HasKey("Id");
-
-                                    b2.HasIndex("AnnotationId");
-
-                                    b2.ToTable("PolygonPoints", (string)null);
-
-                                    b2.WithOwner()
-                                        .HasForeignKey("AnnotationId");
-                                });
-
-                            b1.Navigation("File");
-
-                            b1.Navigation("Points");
-
-                            b1.Navigation("Primary")
-                                .IsRequired();
-
-                            b1.Navigation("Secondary");
-                        });
-
-                    b.Navigation("Annotations");
                 });
 
             modelBuilder.Entity("WebApp.API.Models.Classification.ClassificationReport", b =>
@@ -906,6 +812,11 @@ namespace WebApp.API.Migrations
                     b.Navigation("PrimaryLabelSet");
 
                     b.Navigation("SecondaryLabelSet");
+                });
+
+            modelBuilder.Entity("WebApp.API.Models.AudioFiles.AudioFile", b =>
+                {
+                    b.Navigation("Annotations");
                 });
 
             modelBuilder.Entity("WebApp.API.Models.LabelSets.LabelSet", b =>

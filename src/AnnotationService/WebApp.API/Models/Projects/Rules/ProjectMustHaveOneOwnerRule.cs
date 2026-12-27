@@ -1,4 +1,3 @@
-using AutoMapper.Internal;
 using WebApp.API.Contracts;
 
 namespace WebApp.API.Models.Projects.Rules;

@@ -1,7 +1,7 @@
 using WebApp.API.Contracts;
 using WebApp.API.UserContext;
 
-namespace WebApp.API.Application.Projects.ShareProject.Rules;
+namespace WebApp.API.Models.Projects.Rules;
 
 public class ProjectCanOnlyBeSharedByOwnerRule : IBusinessRule
 {

@@ -1,42 +1,38 @@
-using WebApp.API.Data;
-using WebApp.API.EventBus.Abstractions;
-using WebApp.API.EventBus.Events;
+using WebApp.API.EventBus;
 
 namespace WebApp.API.Application.Classification.IntegrationEvents;
 
-public record ClassificationDoneIntegrationEvent(Guid NetworkId, Guid FileId, List<Classification> Report) : 
-IntegrationEvent;
+public record ClassifiedFrame(string Label, double Confidence, double FromTime, double ToTime);
 
-public record Classification(string Label, double Confidence, int FromTime, int ToTime);
+public record ClassificationDoneIntegrationEvent(Guid NetworkId, Guid FileId, List<ClassifiedFrame> Report)
+    : IntegrationEvent;
 
-public class ClassificationDoneIntegrationEventHandler 
-    : IIntegrationEventHandler<ClassificationDoneIntegrationEvent>
+public class ClassificationDoneIntegrationEventHandler(
+    ApplicationDbContext context,
+    ILogger<ClassificationDoneIntegrationEventHandler> logger
+) : IIntegrationEventHandler<ClassificationDoneIntegrationEvent>
 {
-
-    private readonly ApplicationDbContext _context;
-
-    public ClassificationDoneIntegrationEventHandler(ApplicationDbContext context)
+    public async Task Handle(ClassificationDoneIntegrationEvent @event, CancellationToken cancellationToken)
     {
-        _context = context;
-    }
-
-    public async Task Handle(ClassificationDoneIntegrationEvent @event)
-    {
-        var report = _context.ClassificationReports
-            .FirstOrDefault(cr => cr.ClassifierId == @event.NetworkId && cr.FileId == @event.FileId);
+        var report = await context.ClassificationReports.FirstOrDefaultAsync(
+            r => r.ClassifierId == @event.NetworkId && r.FileId == @event.FileId,
+            cancellationToken);
 
         if (report == null)
         {
-            throw new InvalidCommandException($"Report for network with id {@event.NetworkId} " +
-                                              $"and file {@event.FileId} not found");
+            logger.LogWarning(
+                "No report for network {NetworkId} and file {FileId}. The file or network was probably deleted",
+                @event.NetworkId,
+                @event.FileId);
+            return;
         }
-        
-        foreach (var c in @event.Report)
+
+        foreach (var frame in @event.Report)
         {
-            report.AddClassification(c.FromTime, c.ToTime, c.Confidence, c.Label);
+            report.AddClassification(frame.FromTime, frame.ToTime, frame.Confidence, frame.Label);
         }
-        
+
         report.MarkDone();
-        await _context.SaveChangesAsync();
+        await context.SaveChangesAsync(cancellationToken);
     }
 }

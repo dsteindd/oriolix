@@ -5,7 +5,7 @@ namespace WebApp.API.Models.LabelSets;
 public class Label : BaseEntity
 {
     public Guid LabelSetId { get; }
-    public string Name { get; }
+    public string Name { get; } = null!;
     public string? AltName { get; }
 
     private Label()

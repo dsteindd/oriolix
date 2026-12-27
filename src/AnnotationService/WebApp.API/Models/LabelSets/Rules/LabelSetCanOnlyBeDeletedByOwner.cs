@@ -5,9 +5,9 @@ namespace WebApp.API.Models.LabelSets.Rules;
 public class LabelSetCanOnlyBeDeletedByOwner : IBusinessRule
 {
     private readonly Guid _deletorId;
-    private readonly Guid _ownerId;
+    private readonly Guid? _ownerId;
 
-    public LabelSetCanOnlyBeDeletedByOwner(Guid deletorId, Guid ownerId)
+    public LabelSetCanOnlyBeDeletedByOwner(Guid deletorId, Guid? ownerId)
     {
         _deletorId = deletorId;
         _ownerId = ownerId;

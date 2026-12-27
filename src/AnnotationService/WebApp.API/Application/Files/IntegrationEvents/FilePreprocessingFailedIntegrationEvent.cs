@@ -1,37 +1,25 @@
-using Microsoft.EntityFrameworkCore;
-using WebApp.API.Data;
-using WebApp.API.EventBus.Abstractions;
-using WebApp.API.EventBus.Events;
+using WebApp.API.EventBus;
 using WebApp.API.Models.AudioFiles;
 
 namespace WebApp.API.Application.Files.IntegrationEvents;
 
 public record FilePreprocessingFailedIntegrationEvent(Guid FileId) : IntegrationEvent;
 
-
-public class FilePreprocessingFailedIntegrationEventHandler : IIntegrationEventHandler<FilePreprocessingFailedIntegrationEvent>
+public class FilePreprocessingFailedIntegrationEventHandler(
+    ApplicationDbContext context,
+    IAudioFileStorage storage,
+    ILogger<FilePreprocessingFailedIntegrationEventHandler> logger
+) : IIntegrationEventHandler<FilePreprocessingFailedIntegrationEvent>
 {
-    private readonly ApplicationDbContext _context;
-    private readonly IAudioFileStorage _audioFileStorage;
-
-    public FilePreprocessingFailedIntegrationEventHandler(ApplicationDbContext context, IAudioFileStorage audioFileStorage)
+    public async Task Handle(FilePreprocessingFailedIntegrationEvent @event, CancellationToken cancellationToken)
     {
-        _context = context;
-        _audioFileStorage = audioFileStorage;
-    }
+        var file = await context.AudioFiles.SingleOrDefaultAsync(f => f.Id == @event.FileId, cancellationToken);
+        if (file == null) return;
 
-    public async Task Handle(FilePreprocessingFailedIntegrationEvent @event)
-    {
-        var audioFile = await _context.AudioFiles.FirstOrDefaultAsync(
-            f => f.Id == @event.FileId
-        );
+        logger.LogWarning("Preprocessing of file {FileId} failed. The file is removed", @event.FileId);
 
-        if (audioFile != null)
-        {
-            audioFile.Delete(_audioFileStorage);
-            _context.Remove(audioFile);
-        }
-
-        await _context.SaveChangesAsync();
+        context.AudioFiles.Remove(file);
+        await context.SaveChangesAsync(cancellationToken);
+        storage.DeleteAudioFile(file.Id, file.Format);
     }
 }

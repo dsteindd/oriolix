@@ -1,47 +1,27 @@
-using IdentityServer4.Events;
-using Microsoft.EntityFrameworkCore;
-using WebApp.API.Data;
-using WebApp.API.EventBus.Abstractions;
-using WebApp.API.EventBus.Events;
+using WebApp.API.EventBus;
 
 namespace WebApp.API.Application.Files.IntegrationEvents;
 
-public record FilePreprocessedIntegrationEvent(
-    Guid FileId,
-    double DurationSeconds,
-    int SampleRate
-) : IntegrationEvent;
+public record FilePreprocessedIntegrationEvent(Guid FileId, double DurationSeconds, int SampleRate) : IntegrationEvent;
 
-public class FilePreprocessedIntegrationEventHandler : IIntegrationEventHandler<FilePreprocessedIntegrationEvent>
+public class FilePreprocessedIntegrationEventHandler(
+    ApplicationDbContext context,
+    ILogger<FilePreprocessedIntegrationEventHandler> logger
+) : IIntegrationEventHandler<FilePreprocessedIntegrationEvent>
 {
-    private readonly ApplicationDbContext _context;
-    private readonly ILogger<FilePreprocessedIntegrationEventHandler> _logger;
-
-    public FilePreprocessedIntegrationEventHandler(ApplicationDbContext context,
-        ILogger<FilePreprocessedIntegrationEventHandler> logger)
+    public async Task Handle(FilePreprocessedIntegrationEvent @event, CancellationToken cancellationToken)
     {
-        _context = context;
-        _logger = logger;
-    }
-
-    public async Task Handle(FilePreprocessedIntegrationEvent @event)
-    {
-        var file = await _context.AudioFiles.FirstOrDefaultAsync(af => af.Id == @event.FileId);
-
-        if (file == null)
-        {
-            throw new InvalidCommandException($"File with id {@event.FileId} not found");
-        }
+        var file = await context.AudioFiles
+            .Where(f => f.Id == @event.FileId)
+            .SingleOrNotFoundAsync("File", @event.FileId, cancellationToken);
 
         file.FinishPreProcessing((float)@event.DurationSeconds, @event.SampleRate);
+        await context.SaveChangesAsync(cancellationToken);
 
-        await _context.SaveChangesAsync();
-
-        _logger.LogInformation(
-            "File with id {FileId} preprocessed. Duration = {Duration}. SampleRate={SampleRate}",
+        logger.LogInformation(
+            "File with id {FileId} preprocessed. Duration = {Duration}. SampleRate = {SampleRate}",
             @event.FileId,
             @event.DurationSeconds,
-            @event.SampleRate
-        );
+            @event.SampleRate);
     }
 }

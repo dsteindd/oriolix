@@ -4,9 +4,9 @@ public class ProjectMember
 {
     public Guid ProjectId { get; }
     public Guid UserId { get; }
-    public string UserName { get; }
+    public string UserName { get; } = null!;
     
-    public ProjectRole Role { get; }
+    public ProjectRole Role { get; } = null!;
 
     private ProjectMember()
     {

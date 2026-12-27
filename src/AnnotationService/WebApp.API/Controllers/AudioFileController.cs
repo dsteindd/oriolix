@@ -1,70 +1,78 @@
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using WebApp.API.Application.Files.DeleteAudioFile;
-using WebApp.API.Application.Files.DownloadAudioFile;
-using WebApp.API.Application.Files.GetSpectrogramImage;
+using WebApp.API.Application.Files;
 using WebApp.API.Controllers.Models;
 
 namespace WebApp.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api")]
-public class AudioFileController : ControllerBase
+public class AudioFileController(IMediator mediator) : ControllerBase
 {
-    private readonly IMediator _mediator;
+    private const int OneHour = 3600;
 
-    public AudioFileController(IMediator mediator)
+    [HttpGet("projects/{projectId:guid}/files")]
+    public Task<List<AudioFileDto>> GetAudioFiles(Guid projectId, CancellationToken cancellationToken)
     {
-        _mediator = mediator;
+        return mediator.Send(new GetAudioFilesQuery(projectId), cancellationToken);
     }
 
-    [HttpGet("files/{id:guid}/spectrogram/image")]
-    [Authorize()]
-    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetSpectrogramImageOfAudioFile(
-        [FromRoute] Guid id,
-        [FromQuery] SpectrogramQueryFilter filter,
-        CancellationToken cancellationToken
-    )
+    [HttpGet("projects/{projectId:guid}/files/{id:guid}")]
+    public Task<AudioFileDto> GetAudioFile(Guid id, CancellationToken cancellationToken)
     {
-        var fileStream = await _mediator.Send(new GetSpectrogramImageQuery(
-                id,
-                filter.Denoise,
-                filter.MinTime,
-                filter.MaxTime,
-                filter.MinFrequency,
-                filter.MaxFrequency),
-            cancellationToken
-        );
-
-        return File(fileStream, "image/png");
+        return mediator.Send(new GetAudioFileDetailsQuery(id), cancellationToken);
     }
 
-    [HttpDelete("files/{id:guid}")]
-    [Authorize()]
+    [HttpPost("projects/{projectId:guid}/files")]
+    [DisableRequestSizeLimit]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> DeleteAudioFile(
-        [FromRoute] Guid id,
-        CancellationToken cancellationToken
-    )
+    public async Task<NoContentResult> Upload(
+        Guid projectId,
+        [FromForm] AudioFileUploadModel uploadModel,
+        CancellationToken cancellationToken)
     {
-        await _mediator.Send(new DeleteAudioFileRequest(id));
-
+        await mediator.Send(new CreateAudioFileCommand(
+            projectId,
+            uploadModel.File,
+            uploadModel.Latitude,
+            uploadModel.Longitude,
+            uploadModel.StartedOn
+        ), cancellationToken);
         return NoContent();
     }
 
-    [HttpGet("files/{id:guid}/download")]
-    [Authorize()]
-    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
-    public async Task<IActionResult> DownloadAudioFile(
-        [FromRoute] Guid id,
-        CancellationToken cancellationToken,
-        [FromQuery] bool denoise = false
-    )
+    /// <summary>A spectrogram never changes once it exists, so the browser may keep its sections.</summary>
+    [HttpGet("files/{id:guid}/spectrogram/image")]
+    [ResponseCache(Duration = OneHour, Location = ResponseCacheLocation.Client)]
+    [ProducesResponseType<FileStreamResult>(StatusCodes.Status200OK)]
+    public async Task<FileStreamResult> GetSpectrogramImage(
+        Guid id,
+        [FromQuery] SpectrogramQueryFilter filter,
+        CancellationToken cancellationToken)
     {
-        var download = await _mediator.Send(new DownloadAudioFileQuery(id, denoise), cancellationToken);
+        var image = await mediator.Send(
+            new GetSpectrogramImageQuery(id, filter.Denoise, filter.ToViewport()),
+            cancellationToken);
+        return File(image, "image/png");
+    }
 
-        return File(download.Content, download.ContentType, download.FileName, true);
+    [HttpGet("files/{id:guid}/download")]
+    [ProducesResponseType<FileStreamResult>(StatusCodes.Status200OK)]
+    public async Task<FileStreamResult> DownloadAudioFile(
+        Guid id,
+        CancellationToken cancellationToken,
+        [FromQuery] bool denoise = false)
+    {
+        var download = await mediator.Send(new DownloadAudioFileQuery(id, denoise), cancellationToken);
+        return File(download.Content, download.ContentType, download.FileName, enableRangeProcessing: true);
+    }
+
+    [HttpDelete("files/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<NoContentResult> DeleteAudioFile(Guid id, CancellationToken cancellationToken)
+    {
+        await mediator.Send(new DeleteAudioFileCommand(id), cancellationToken);
+        return NoContent();
     }
 }

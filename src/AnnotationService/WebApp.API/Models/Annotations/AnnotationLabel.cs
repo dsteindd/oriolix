@@ -5,7 +5,7 @@ namespace WebApp.API.Models.Annotations;
 // Value Object
 public class AnnotationLabel
 {
-    public string Name { get; }
+    public string Name { get; } = null!;
     public string? AltName { get; }
 
     private AnnotationLabel()

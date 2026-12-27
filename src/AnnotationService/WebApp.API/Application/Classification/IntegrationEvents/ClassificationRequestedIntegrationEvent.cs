@@ -1,8 +1,12 @@
-
-using WebApp.API.EventBus.Events;
+using WebApp.API.EventBus;
 
 namespace WebApp.API.Application.Classification.IntegrationEvents;
 
 public record ClassificationRequestedIntegrationEvent(
-    Guid NetworkId, string NetworkFileName, Guid AudioFileId, string AudioFileName, int FrameDuration=2, int FrameOverlap=1
-    ) : IntegrationEvent;
+    Guid NetworkId,
+    string NetworkFileName,
+    Guid AudioFileId,
+    string AudioFileName,
+    int FrameDuration,
+    int FrameOverlap
+) : IntegrationEvent;

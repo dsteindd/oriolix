@@ -1,13 +1,26 @@
-using Microsoft.AspNetCore.Mvc;
+using WebApp.API.Application.Files;
 
 namespace WebApp.API.Controllers.Models;
 
 public class SpectrogramQueryFilter
 {
-    [FromQuery(Name = "denoise")] public bool Denoise { get; set; } = false;
-    [FromQuery(Name = "minTime")] public double? MinTime { get; set; } = null;
-    [FromQuery(Name = "maxTime")] public double? MaxTime { get; set; } = null;
-    [FromQuery(Name = "minFrequency")] public double? MinFrequency { get; set; } = null;
-    [FromQuery(Name = "maxFrequency")] public double? MaxFrequency { get; set; } = null;
+    public bool Denoise { get; set; }
+    public double? MinTime { get; set; }
+    public double? MaxTime { get; set; }
+    public double? MinFrequency { get; set; }
+    public double? MaxFrequency { get; set; }
 
+    /// <summary>Null, meaning everything, unless all four limits are given.</summary>
+    public SpectrogramViewport? ToViewport()
+    {
+        return this is
+        {
+            MinTime: { } minTime,
+            MaxTime: { } maxTime,
+            MinFrequency: { } minFrequency,
+            MaxFrequency: { } maxFrequency
+        }
+            ? new SpectrogramViewport(minTime, maxTime, minFrequency, maxFrequency)
+            : null;
+    }
 }

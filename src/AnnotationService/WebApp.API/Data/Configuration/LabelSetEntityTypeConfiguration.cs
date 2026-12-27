@@ -23,17 +23,5 @@ public class LabelSetEntityTypeConfiguration : IEntityTypeConfiguration<LabelSet
         builder.HasMany<Label>(ls => ls.Labels)
             .WithOne()
             .HasForeignKey(l => l.LabelSetId);
-        
-        // builder.OwnsMany<Label>(ls => ls.Labels, labelBuilder =>
-        // {
-        //     labelBuilder.WithOwner()
-        //         .HasForeignKey(l => l.LabelSetId);
-        //
-        //     labelBuilder.Property(l => l.Id)
-        //         .ValueGeneratedNever();
-        //     labelBuilder.HasKey(l => new { l.Id, l.LabelSetId });
-        //     labelBuilder.Property(l => l.Name);
-        //     labelBuilder.Property(l => l.AltName);
-        // });
     }
 }

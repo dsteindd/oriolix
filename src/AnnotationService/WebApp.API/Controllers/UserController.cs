@@ -1,50 +1,36 @@
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using WebApp.API.Application.Users.ChangeAdminRole;
-using WebApp.API.Application.Users.GetUserById;
-using WebApp.API.Application.Users.GetUsers;
+using WebApp.API.Application.Users;
 using WebApp.API.Configuration;
 using WebApp.API.Controllers.Models;
 
 namespace WebApp.API.Controllers;
 
 [ApiController]
-[Route("api/users")]
 [Authorize(Roles = Roles.Admin)]
-[Produces("application/json")]
-public class UserController : ControllerBase
+[Route("api/users")]
+public class UserController(IMediator mediator) : ControllerBase
 {
-    private readonly IMediator _mediator;
-
-    public UserController(IMediator mediator)
-    {
-        _mediator = mediator;
-    }
-
     [HttpGet]
-    public async Task<List<UserDto>> GetUsers(CancellationToken cancellationToken)
+    public Task<List<UserDto>> GetUsers(CancellationToken cancellationToken)
     {
-        return await _mediator.Send(new GetUsersQuery(), cancellationToken);
+        return mediator.Send(new GetUsersQuery(), cancellationToken);
     }
 
-    [HttpGet("{id}")]
-    public async Task<ActionResult<UserDto>> GetUser([FromRoute] Guid id, CancellationToken cancellationToken)
+    [HttpGet("{id:guid}")]
+    public Task<UserDto> GetUser(Guid id, CancellationToken cancellationToken)
     {
-        var user = await _mediator.Send(new GetUserByIdQuery(id), cancellationToken);
-
-        return Ok(user);
+        return mediator.Send(new GetUserByIdQuery(id), cancellationToken);
     }
 
     [HttpPatch("{id:guid}/roles")]
-    public async Task<ActionResult> ChangeAdminRoles(
-        [FromRoute] Guid id,
-        [FromBody] ChangeUserRolesModel changeUserRolesModel,
-        CancellationToken cancellationToken
-    )
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<NoContentResult> ChangeAdminRole(
+        Guid id,
+        [FromBody] ChangeUserRolesModel model,
+        CancellationToken cancellationToken)
     {
-        await _mediator.Send(new ChangeAdminRoleCommand(id, changeUserRolesModel.ShouldBeAdmin), cancellationToken);
-
+        await mediator.Send(new ChangeAdminRoleCommand(id, model.ShouldBeAdmin), cancellationToken);
         return NoContent();
     }
 }

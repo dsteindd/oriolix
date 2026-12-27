@@ -5,9 +5,9 @@ namespace WebApp.API.Models.AudioFiles.Rules;
 public class AnnotationCanOnlyBeDeletedByOwnerRule : IBusinessRule
 {
     private readonly Guid _removerId;
-    private readonly Guid _annotatorId;
+    private readonly Guid? _annotatorId;
 
-    public AnnotationCanOnlyBeDeletedByOwnerRule(Guid removerId, Guid annotatorId)
+    public AnnotationCanOnlyBeDeletedByOwnerRule(Guid removerId, Guid? annotatorId)
     {
         _removerId = removerId;
         _annotatorId = annotatorId;

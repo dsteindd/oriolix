@@ -6,44 +6,32 @@ namespace WebApp.API.Infrastructure.NetworkModelStorage;
 public class FileSystemNetworkModelStorage : INetworkModelStorage
 {
     private const string SubFolder = "networks";
-
     private readonly string _basePath;
 
     public FileSystemNetworkModelStorage(FileSystemSettings settings, IWebHostEnvironment environment)
     {
         _basePath = Path.Join(environment.ContentRootPath, settings.PathPrefix, SubFolder);
-
-        if (!Directory.Exists(_basePath))
-        {
-            Directory.CreateDirectory(_basePath);
-        }
+        Directory.CreateDirectory(_basePath);
     }
 
-    public void SaveModel(Stream model, Guid networkId, ModelFormat format)
+    public async Task SaveModelAsync(
+        Stream model,
+        Guid networkId,
+        ModelFormat format,
+        CancellationToken cancellationToken)
     {
-        using var fileStream = File.Create(GetModelUri(networkId, format));
-        model.CopyTo(fileStream);
-        fileStream.Flush();
+        await using var fileStream = File.Create(GetModelUri(networkId, format));
+        await model.CopyToAsync(fileStream, cancellationToken);
     }
-
 
     public void DeleteModel(Guid networkId, ModelFormat format)
     {
         File.Delete(GetModelUri(networkId, format));
     }
 
-
     public string GetModelUri(Guid networkId, ModelFormat format)
     {
-        var ext = format == ModelFormat.H5 ? ".h5" : "";
-        
-        return Path.Join(
-            _basePath,
-            networkId.ToString() + ext
-        );
-    }
-    public bool DoesModelExist(Guid networkId, ModelFormat format)
-    {
-        return File.Exists(GetModelUri(networkId, format));
+        var extension = format == ModelFormat.H5 ? ".h5" : "";
+        return Path.Join(_basePath, $"{networkId}{extension}");
     }
 }

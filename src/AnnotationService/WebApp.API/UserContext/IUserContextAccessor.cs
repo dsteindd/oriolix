@@ -1,12 +1,8 @@
 namespace WebApp.API.UserContext;
 
+/// <summary>The user of the current request.</summary>
 public interface IUserContextAccessor
 {
-    public Guid UserId { get; }
-
-    public bool HasUserId { get; }
-
-    public bool IsAvailable { get; }
-
-    public bool IsAdmin { get; }
+    Guid UserId { get; }
+    bool IsAdmin { get; }
 }

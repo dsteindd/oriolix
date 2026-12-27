@@ -4,22 +4,13 @@ namespace WebApp.API.Infrastructure.Search;
 
 public static class SearchFactory
 {
-    public static ISearch GetSpeciesSearch(SearchType searchType)
+    public static ISearch GetSearch(SearchType searchType)
     {
-        if (searchType == SearchType.Contains) return GetContainsSearch();
-
-        if (searchType == SearchType.Fuzzy) return GetFuzzySearch();
-
-        throw new ArgumentOutOfRangeException(nameof(searchType));
-    }
-
-    private static ISearch GetContainsSearch()
-    {
-        return new ContainsSearch();
-    }
-
-    private static ISearch GetFuzzySearch()
-    {
-        return new FuzzySearch();
+        return searchType switch
+        {
+            SearchType.Contains => new ContainsSearch(),
+            SearchType.Fuzzy => new FuzzySearch(),
+            _ => throw new ArgumentOutOfRangeException(nameof(searchType))
+        };
     }
 }

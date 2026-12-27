@@ -1,87 +1,73 @@
-using Microsoft.AspNetCore.StaticFiles;
 using WebApp.API.Infrastructure.FileSystem;
 using WebApp.API.Models.AudioFiles;
-using WebApp.API.Services;
 
 namespace WebApp.API.Infrastructure.AudioFileStorage;
 
 public class FileSystemAudioFileStorage : IAudioFileStorage
 {
-    private const string SubFolder = "";
-    private readonly string _basePath;
-    private const string DenoisedSub = "_denoised";
+    private const string DenoisedSuffix = "_denoised";
     private const string ImageExtension = ".png";
+
+    private readonly string _basePath;
 
     public FileSystemAudioFileStorage(FileSystemSettings settings, IWebHostEnvironment environment)
     {
-        _basePath = Path.Join(environment.ContentRootPath, settings.PathPrefix, SubFolder);
-
-        if (!Directory.Exists(_basePath))
-        {
-            Directory.CreateDirectory(_basePath);
-        }
+        _basePath = Path.Join(environment.ContentRootPath, settings.PathPrefix);
+        Directory.CreateDirectory(_basePath);
     }
 
-    public void SaveAudioFile(Stream audioFile, Guid audioFileId, AudioFileFormat format)
+    public async Task SaveAudioFileAsync(
+        Stream audioFile,
+        Guid audioFileId,
+        AudioFileFormat format,
+        CancellationToken cancellationToken)
     {
-        using var fileStream = File.Create(GetAudioFileUri(audioFileId, format));
-        audioFile.CopyTo(fileStream);
-        fileStream.Flush();
+        await using var fileStream = File.Create(GetAudioFileUri(audioFileId, format));
+        await audioFile.CopyToAsync(fileStream, cancellationToken);
     }
 
     public void DeleteAudioFile(Guid audioFileId, AudioFileFormat format)
     {
+        // Deleting a file that does not exist is not an error.
         File.Delete(GetAudioFileUri(audioFileId, format));
-        if (File.Exists(GetSpectrogramUri(audioFileId)))
-        {
-            File.Delete(GetSpectrogramUri(audioFileId));
-        }
+        File.Delete(GetSpectrogramUri(audioFileId));
+        File.Delete(GetDenoisedAudioFileUri(audioFileId, format));
+        File.Delete(GetDenoisedSpectrogramUri(audioFileId));
+    }
 
-        if (File.Exists(GetDenoisedAudioFileUri(audioFileId, format)))
-        {
-            File.Delete(GetDenoisedAudioFileUri(audioFileId, format));
-        }
+    public Stream OpenAudioFile(Guid audioFileId, AudioFileFormat format, bool denoised)
+    {
+        var path = PreferDenoised(
+            denoised,
+            GetDenoisedAudioFileUri(audioFileId, format),
+            GetAudioFileUri(audioFileId, format));
 
-        if (File.Exists(GetDenoisedSpectrogramUri(audioFileId)))
-        {
-            File.Delete(GetDenoisedSpectrogramUri(audioFileId));
-        }
+        return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
     }
 
     public string GetAudioFileUri(Guid audioFileId, AudioFileFormat format)
     {
-        var ext = "." + format.ToString().ToLowerInvariant();
-
-        return Path.Join(
-            _basePath,
-            audioFileId + ext
-        );
+        return GetPath($"{audioFileId}{format.ToExtension()}");
     }
 
     public string GetDenoisedAudioFileUri(Guid audioFileId, AudioFileFormat format)
     {
-        var ext = "." + format.ToString().ToLowerInvariant();
-
-        return Path.Join(
-            _basePath,
-            audioFileId + DenoisedSub + ext
-        );
+        return GetPath($"{audioFileId}{DenoisedSuffix}{format.ToExtension()}");
     }
 
     public string GetSpectrogramUri(Guid audioFileId)
     {
-        return Path.Join(
-            _basePath,
-            audioFileId + ImageExtension
-        );
+        return GetPath($"{audioFileId}{ImageExtension}");
     }
 
     public string GetDenoisedSpectrogramUri(Guid audioFileId)
     {
-        return Path.Join(
-            _basePath,
-            audioFileId + DenoisedSub + ImageExtension
-        );
+        return GetPath($"{audioFileId}{DenoisedSuffix}{ImageExtension}");
+    }
+
+    public string GetExistingSpectrogramUri(Guid audioFileId, bool denoised)
+    {
+        return PreferDenoised(denoised, GetDenoisedSpectrogramUri(audioFileId), GetSpectrogramUri(audioFileId));
     }
 
     public bool DoesAudioFileExist(Guid audioFileId, AudioFileFormat format)
@@ -89,29 +75,11 @@ public class FileSystemAudioFileStorage : IAudioFileStorage
         return File.Exists(GetAudioFileUri(audioFileId, format));
     }
 
-    DownloadFileResult IAudioFileStorage.DownloadAudioFile(Guid audioFileId, AudioFileFormat format)
-    {
-        var path = GetAudioFileUri(audioFileId, format);
-        return Download(path);
-    }
+    private string GetPath(string fileName) => Path.Join(_basePath, fileName);
 
-    DownloadFileResult IAudioFileStorage.DownloadDenoisedAudioFile(Guid audioFileId, AudioFileFormat format)
+    /// <summary>The worker does not produce denoised versions of every file, so the original is the fallback.</summary>
+    private static string PreferDenoised(bool denoised, string denoisedPath, string originalPath)
     {
-        var path = GetAudioFileUri(audioFileId, format);
-        return Download(path);
-    }
-
-    private DownloadFileResult Download(string path)
-    {
-        var provider = new FileExtensionContentTypeProvider();
-        if (!provider.TryGetContentType(path, out var contentType)) contentType = "application/octet-stream";
-
-        var fileStream = new FileStream(path, FileMode.Open, FileAccess.Read);
-        
-        return new DownloadFileResult
-        {
-            ContentType = contentType,
-            Content = fileStream,
-        };
+        return denoised && File.Exists(denoisedPath) ? denoisedPath : originalPath;
     }
 }

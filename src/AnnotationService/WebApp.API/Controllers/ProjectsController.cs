@@ -1,245 +1,102 @@
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WebApp.API.Application.Annotations;
-using WebApp.API.Application.Annotations.DownloadAnnotationsOfFileZip;
-using WebApp.API.Application.Annotations.DownloadAnnotationsZip;
-using WebApp.API.Application.Annotations.GetFileAnnotations;
-using WebApp.API.Application.Files.CreateAudioFile;
-using WebApp.API.Application.Files.GetAudioFileDetails;
-using WebApp.API.Application.Files.GetAudioFiles;
 using WebApp.API.Application.Projects;
-using WebApp.API.Application.Projects.CreateProject;
-using WebApp.API.Application.Projects.DeleteProject;
-using WebApp.API.Application.Projects.EditProject;
-using WebApp.API.Application.Projects.GetProjectDetails;
-using WebApp.API.Application.Projects.GetProjects;
-using WebApp.API.Application.Projects.GetProjectShareDetails;
-using WebApp.API.Application.Projects.ShareProject;
-using WebApp.API.Application.Projects.UnshareProject;
 using WebApp.API.Controllers.Models;
 
 namespace WebApp.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/projects")]
-public class ProjectsController : ControllerBase
+public class ProjectsController(IMediator mediator) : ControllerBase
 {
-    private readonly IMediator _mediator;
-
-    public ProjectsController(IMediator mediator)
+    [HttpGet]
+    public Task<List<ProjectDTO>> GetProjects(CancellationToken cancellationToken)
     {
-        _mediator = mediator;
+        return mediator.Send(new GetProjectsQuery(), cancellationToken);
     }
 
-    [HttpGet("{projectId:guid}/files")]
-    [Authorize]
-    [ProducesResponseType(typeof(List<AudioFileDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<List<AudioFileDto>>> GetUserAudioFiles(
-        [FromRoute] Guid projectId,
-        CancellationToken cancellationToken
-    )
+    [HttpGet("{projectId:guid}")]
+    public Task<ProjectDTO> GetProject(Guid projectId, CancellationToken cancellationToken)
     {
-        return Ok(await _mediator.Send(new GetAudioFilesQuery(projectId), cancellationToken));
-    }
-
-    [HttpGet("{projectId:guid}/files/{id:guid}")]
-    [Authorize]
-    [ProducesResponseType(typeof(AudioFileDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<AudioFileDto>> GetAudioFile(
-        [FromRoute] Guid projectId,
-        [FromRoute] Guid id,
-        CancellationToken cancellationToken
-    )
-    {
-        return Ok(await _mediator.Send(
-            new GetAudioFileDetailsQuery(projectId, id),
-            cancellationToken
-        ));
-    }
-
-    [HttpGet("{projectId:guid}/files/{id:guid}/annotations/download")]
-    [Authorize]
-    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(NoContentResult), StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> DownloadUserAnnotationsOfFile(
-        [FromRoute] Guid id,
-        CancellationToken cancellationToken
-    )
-    {
-        var zipResult = await _mediator.Send(new DownloadAnnotationsOfFileZipQuery(id), cancellationToken);
-
-        if (zipResult == null)
-        {
-            return NoContent();
-        }
-
-        return File(zipResult.ZipStream, "application/octet-stream", zipResult.ZipName);
-    }
-
-    [HttpGet("{projectId:guid}/annotations/download")]
-    [Authorize]
-    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(NoContentResult), StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> DownloadProjectFileAnnotations(
-        [FromRoute] Guid projectId,
-        CancellationToken cancellationToken
-    )
-    {
-        var zipResult = await _mediator.Send(new DownloadAnnotationsOfProjectZipQuery(projectId), cancellationToken);
-
-        if (zipResult == null)
-        {
-            return NoContent();
-        }
-
-        return File(zipResult.ZipStream, "application/octet-stream", zipResult.ZipName);
-    }
-
-    [HttpGet("{projectId:guid}/files/{fileId:guid}/annotations")]
-    [Authorize]
-    [ProducesResponseType(typeof(List<AnnotationDto>), StatusCodes.Status200OK)]
-    [Produces("application/json")]
-    public async Task<ActionResult<List<AnnotationDto>>> GetAuthenticatedFileAnnotations(
-        [FromRoute] Guid projectId,
-        [FromRoute] Guid fileId,
-        CancellationToken cancellationToken
-    )
-    {
-        var annotations = await _mediator.Send(
-            new GetFileAnnotationsQuery(projectId, fileId), cancellationToken);
-
-        return Ok(annotations);
-    }
-
-    [HttpGet()]
-    [Authorize]
-    [ProducesResponseType(typeof(List<ProjectDTO>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<List<ProjectDTO>>> GetProjects(CancellationToken cancellationToken)
-    {
-        var result = await _mediator.Send(new GetProjectsQuery(), cancellationToken);
-
-        return Ok(result);
+        return mediator.Send(new GetProjectDetailsQuery(projectId), cancellationToken);
     }
 
     [HttpPost]
-    [Authorize]
-    [ProducesResponseType(typeof(CreatedAtActionResult), StatusCodes.Status201Created)]
-    public async Task<IActionResult> CreateNewProject(
-        [FromBody] ProjectModel projectModel,
-        CancellationToken cancellationToken
-    )
+    [ProducesResponseType<IdResult>(StatusCodes.Status201Created)]
+    public async Task<CreatedAtActionResult> CreateProject(
+        [FromBody] ProjectModel model,
+        CancellationToken cancellationToken)
     {
-        var projectId = await _mediator.Send(new CreateProjectCommand(
-            projectModel.Name,
-            projectModel.Description,
-            projectModel.PrimaryLabelSetId,
-            projectModel.SecondaryLabelSetId
+        var projectId = await mediator.Send(new CreateProjectCommand(
+            model.Name,
+            model.Description,
+            model.PrimaryLabelSetId,
+            model.SecondaryLabelSetId
         ), cancellationToken);
-
-        return CreatedAtAction(nameof(GetProject), new { projectId = projectId });
+        return CreatedAtAction(nameof(GetProject), new { projectId }, new IdResult(projectId));
     }
 
     [HttpPut("{projectId:guid}")]
-    [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> EditProject(
-        [FromRoute] Guid projectId,
-        [FromBody] ProjectModel projectModel,
-        CancellationToken cancellationToken
-    )
+    public async Task<NoContentResult> EditProject(
+        Guid projectId,
+        [FromBody] ProjectModel model,
+        CancellationToken cancellationToken)
     {
-        await _mediator.Send(new EditProjectCommand(
+        await mediator.Send(new EditProjectCommand(
             projectId,
-            projectModel.Name,
-            projectModel.Description,
-            projectModel.PrimaryLabelSetId,
-            projectModel.SecondaryLabelSetId
+            model.Name,
+            model.Description,
+            model.PrimaryLabelSetId,
+            model.SecondaryLabelSetId
         ), cancellationToken);
-
         return NoContent();
     }
 
-    [HttpPatch("{projectId:guid}/share")]
-    [Authorize]
+    [HttpDelete("{projectId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> ShareProject(
-        [FromRoute] Guid projectId,
-        [FromBody] ShareProjectModel shareModel,
-        CancellationToken cancellationToken
-    )
+    public async Task<NoContentResult> DeleteProject(Guid projectId, CancellationToken cancellationToken)
     {
-        await _mediator.Send(new ShareProjectCommand(projectId, shareModel.Mail), cancellationToken);
-        return NoContent();
-    }
-
-    [HttpPatch("{projectId:guid}/unshare")]
-    [Authorize]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> UnshareProject(
-        [FromRoute] Guid projectId,
-        [FromBody] UnshareProjectModel unshareModel,
-        CancellationToken cancellationToken
-    )
-    {
-        await _mediator.Send(new UnshareProjectCommand(projectId, unshareModel.UserId), cancellationToken);
+        await mediator.Send(new DeleteProjectCommand(projectId), cancellationToken);
         return NoContent();
     }
 
     [HttpGet("{projectId:guid}/shares")]
-    [Authorize]
-    [ProducesResponseType(typeof(List<ProjectShareDetailsDTO>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<List<ProjectShareDetailsDTO>>> GetProjectShareDetails(
-        [FromRoute] Guid projectId,
-        CancellationToken cancellationToken
-    )
+    public Task<List<ProjectShareDetailsDTO>> GetShares(Guid projectId, CancellationToken cancellationToken)
     {
-        return Ok(await _mediator.Send(new GetProjectShareDetailsQuery(projectId), cancellationToken));
+        return mediator.Send(new GetProjectShareDetailsQuery(projectId), cancellationToken);
     }
 
-    [HttpDelete("{projectId:guid}")]
-    [Authorize]
+    [HttpPatch("{projectId:guid}/share")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> DeleteProject(
-        [FromRoute] Guid projectId,
-        CancellationToken cancellationToken
-    )
+    public async Task<NoContentResult> ShareProject(
+        Guid projectId,
+        [FromBody] ShareProjectModel model,
+        CancellationToken cancellationToken)
     {
-        await _mediator.Send(new DeleteProjectCommand(projectId), cancellationToken);
-
+        await mediator.Send(new ShareProjectCommand(projectId, model.Mail), cancellationToken);
         return NoContent();
     }
 
-    [HttpGet("{projectId:guid}")]
-    [Authorize]
-    [ProducesResponseType(typeof(ProjectDTO), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetProject(
-        [FromRoute] Guid projectId,
-        CancellationToken cancellationToken
-    )
+    [HttpPatch("{projectId:guid}/unshare")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<NoContentResult> UnshareProject(
+        Guid projectId,
+        [FromBody] UnshareProjectModel model,
+        CancellationToken cancellationToken)
     {
-        return Ok(await _mediator.Send(new GetProjectDetailsQuery(projectId), cancellationToken));
+        await mediator.Send(new UnshareProjectCommand(projectId, model.UserId), cancellationToken);
+        return NoContent();
     }
 
-
-    [HttpPost("{projectId:guid}/files")]
-    [Authorize]
-    [DisableRequestSizeLimit]
+    [HttpGet("{projectId:guid}/annotations/download")]
+    [ProducesResponseType<FileStreamResult>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> Upload(
-        [FromForm] AudioFileUploadModel uploadModel,
-        CancellationToken cancellationToken,
-        [FromRoute] Guid? projectId = null
-    )
+    public async Task<IActionResult> DownloadAnnotations(Guid projectId, CancellationToken cancellationToken)
     {
-        await _mediator.Send(new CreateAudioFileRequest(
-            projectId,
-            uploadModel.File,
-            uploadModel.Latitude,
-            uploadModel.Longitude,
-            uploadModel.StartedOn
-        ), cancellationToken);
-
-        return NoContent();
+        return this.FileOrNoContent(
+            await mediator.Send(new DownloadAnnotationsOfProjectQuery(projectId), cancellationToken));
     }
 }

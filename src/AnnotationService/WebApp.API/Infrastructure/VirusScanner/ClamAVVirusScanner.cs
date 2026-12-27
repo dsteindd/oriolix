@@ -3,39 +3,34 @@ using WebApp.API.Application.Files;
 
 namespace WebApp.API.Infrastructure.VirusScanner;
 
-public class ClamAVVirusScanner : IVirusScanner
+public class ClamAVVirusScanner(IClamClient client, ILogger<ClamAVVirusScanner> logger) : IVirusScanner
 {
-    private readonly IClamClient _client;
-
-    public ClamAVVirusScanner(IClamClient client)
-    {
-        _client = client;
-    }
-
     public async Task<ScanResult> ScanFile(Stream fileStream, CancellationToken cancellationToken)
     {
         try
         {
-            var scanResult = await _client.SendAndScanFileAsync(fileStream, cancellationToken);
+            var result = await client.SendAndScanFileAsync(fileStream, cancellationToken);
 
-            switch (scanResult.Result)
+            switch (result.Result)
             {
                 case ClamScanResults.Clean:
-                    return ScanResult.Clean();
+                    return ScanResult.Clean;
                 case ClamScanResults.VirusDetected:
-                    return ScanResult.Virus(
-                        $"Virus Found! Virus name: {scanResult.InfectedFiles?.First().VirusName}");
-                case ClamScanResults.Error:
-                    return ScanResult.Error("An error occured scanning the file!");
-                case ClamScanResults.Unknown:
-                    return ScanResult.Error("Unknown scan result while scanning the file!");
+                    return ScanResult.Rejected(
+                        $"Virus Found! Virus name: {result.InfectedFiles?.FirstOrDefault()?.VirusName}");
                 default:
-                    return ScanResult.Error("Unknown Scan Result");
+                    logger.LogError("Virus scan failed: {Result}", result.RawResult);
+                    return ScanResult.Rejected("An error occurred scanning the file!");
             }
         }
-        catch (Exception)
+        catch (MaxStreamSizeExceededException)
         {
-            return ScanResult.Error("Unable to process file, please try later!");
+            return ScanResult.Rejected("The file is too large to be scanned for viruses");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Virus scanner is not available");
+            return ScanResult.Rejected("Unable to process file, please try later!");
         }
     }
 }

@@ -6,7 +6,7 @@ public class NetworkModelLabel : BaseEntity
 {
     public Guid NetworkModelId { get; }
     public int Index { get; }
-    public string Label { get; }
+    public string Label { get; } = null!;
 
     private NetworkModelLabel()
     {

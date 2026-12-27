@@ -4,10 +4,10 @@ namespace WebApp.API.Models.Classification.Rules;
 
 public class ModelCanOnlyBeDeletedByOwnerRule : IBusinessRule
 {
-    private readonly Guid _ownerId;
+    private readonly Guid? _ownerId;
     private readonly Guid _deletorId;
 
-    public ModelCanOnlyBeDeletedByOwnerRule(Guid ownerId, Guid deletorId)
+    public ModelCanOnlyBeDeletedByOwnerRule(Guid? ownerId, Guid deletorId)
     {
         _ownerId = ownerId;
         _deletorId = deletorId;

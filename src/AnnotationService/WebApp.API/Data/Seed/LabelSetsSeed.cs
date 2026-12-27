@@ -1,42 +1,36 @@
+using System.Globalization;
+using CsvHelper;
+using CsvHelper.Configuration;
+using WebApp.API.CsvModels;
+
 namespace WebApp.API.Data.Seed;
 
-public class LabelSetsSeed
-{
-    public static LabelSetData BirdLabelSet => new LabelSetData()
-    {
-        Name = "Bird Species with german translation",
-        Description = "281 Bird Species Labels"
-    };
+public record LabelSetData(string Name, string Description, IReadOnlyList<LabelData> Labels);
 
-    public static LabelSetData SoundTypeLabelSet => new LabelSetData()
+public record LabelData(string Name, string AltName);
+
+public static class LabelSetsSeed
+{
+    private const string SpeciesPath = "assets/species.csv";
+
+    public static LabelSetData SoundTypes { get; } = new(
+        "Bird Sound Types",
+        "Just a collection of sound types, e.g. call or song",
+        [new LabelData("Song", "Gesang"), new LabelData("Call", "Ruf")]);
+
+    public static LabelSetData ReadBirds(string contentRootPath)
     {
-        Name = "Bird Sound Types",
-        Description = "Just a collection of sound types, e.g. call or song",
-        Labels = new List<LabelData>()
+        using var reader = new StreamReader(Path.Combine(contentRootPath, SpeciesPath));
+        using var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
         {
-            new LabelData()
-            {
-                Name = "Song",
-                AltName = "Gesang"
-            },
-            new LabelData()
-            {
-                Name = "Call",
-                AltName = "Ruf"
-            }
-        }
-    };
-}
+            PrepareHeaderForMatch = args => args.Header.ToLowerInvariant()
+        });
 
-public class LabelSetData
-{
-    public string Name { get; internal set; }
-    public string Description { get; internal set; }
-    public List<LabelData> Labels { get; internal set; } = new List<LabelData>();
-}
-
-public class LabelData
-{
-    public string Name { get; internal set; }
-    public string AltName { get; internal set; }
+        return new LabelSetData(
+            "Bird Species with german translation",
+            "281 Bird Species Labels",
+            csv.GetRecords<CsvBirdModel>()
+                .Select(bird => new LabelData($"{bird.Family} {bird.Species}", bird.CommonName))
+                .ToList());
+    }
 }

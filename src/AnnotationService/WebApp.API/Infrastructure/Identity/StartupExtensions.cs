@@ -1,61 +1,59 @@
-using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
-using WebApp.API.Data;
-using WebApp.API.Infrastructure.Identity.Authentication;
 using WebApp.API.Models;
 
 namespace WebApp.API.Infrastructure.Identity;
 
 public static class StartupExtensions
 {
-    public static IServiceCollection AddIdentityAndIdentityServer(
-        this IServiceCollection services,
-        IConfiguration configuration
-    )
+    /// <summary>
+    ///     The SPA and the API share one origin, so the login cookie of ASP.NET Identity authenticates both. Scripts
+    ///     cannot read it, and it is also sent with images and audio, which cannot carry a bearer token.
+    /// </summary>
+    public static IServiceCollection AddIdentityWithCookies(this IServiceCollection services)
     {
-        var identityServerConfiguration = new IdentityServerConfiguration();
-        configuration.Bind(nameof(IdentityServerConfiguration), identityServerConfiguration);
-
-        services.AddIdentity<ApplicationUser, ApplicationRole>(
-                options =>
+        services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
+            {
+                options.SignIn.RequireConfirmedAccount = true;
+                options.Password = new PasswordOptions
                 {
-                    options.SignIn.RequireConfirmedAccount = true;
-
-                    var passwordOptions = new PasswordOptions()
-                    {
-                        RequiredLength = 6,
-                        RequiredUniqueChars = 4,
-                        RequireLowercase = true,
-                        RequireUppercase = true,
-                        RequireDigit = true,
-                        RequireNonAlphanumeric = false
-
-                    };
-                    options.Password = passwordOptions;
-                })
+                    RequiredLength = 6,
+                    RequiredUniqueChars = 4,
+                    RequireLowercase = true,
+                    RequireUppercase = true,
+                    RequireDigit = true,
+                    RequireNonAlphanumeric = false
+                };
+            })
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddDefaultTokenProviders()
-            .AddUserStore<UserStore<ApplicationUser, ApplicationRole, ApplicationDbContext, Guid>>()
-            .AddRoleStore<RoleStore<ApplicationRole, ApplicationDbContext, Guid>>()
             .AddDefaultUI();
 
-        var is4Certificate = new X509Certificate2(File.ReadAllBytes("./certs/identity-server-cert.pfx"),
-            identityServerConfiguration.CertPassword);
+        // Role changes reach open sessions within this interval.
+        services.Configure<SecurityStampValidatorOptions>(options =>
+            options.ValidationInterval = TimeSpan.FromMinutes(5));
 
-        services.AddIdentityServer()
-            .AddApiAuthorization<ApplicationUser, ApplicationDbContext>(options =>
-            {
-                options.SigningCredential = new X509SigningCredentials(is4Certificate);
-            })
-            .AddProfileService<ProfileService>();
-
-        services.AddAuthentication()
-            .AddIdentityServerJwt();
-
+        services.ConfigureApplicationCookie(options =>
+        {
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SameSite = SameSiteMode.Lax;
+            options.Events.OnRedirectToLogin = AnswerApiWith(StatusCodes.Status401Unauthorized);
+            options.Events.OnRedirectToAccessDenied = AnswerApiWith(StatusCodes.Status403Forbidden);
+        });
 
         return services;
+    }
+
+    /// <summary>Pages are redirected as usual. API clients get a status code instead of a login page.</summary>
+    private static Func<RedirectContext<CookieAuthenticationOptions>, Task> AnswerApiWith(int statusCode)
+    {
+        return context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api")) context.Response.StatusCode = statusCode;
+            else context.Response.Redirect(context.RedirectUri);
+
+            return Task.CompletedTask;
+        };
     }
 }

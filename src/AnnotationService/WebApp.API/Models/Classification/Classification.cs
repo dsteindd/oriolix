@@ -8,7 +8,7 @@ public class Classification : BaseEntity
     public double FromTime { get; }
     public double ToTime { get; }
     public double Confidence { get; }
-    public string Label { get; }
+    public string Label { get; } = null!;
 
     private Classification()
     {

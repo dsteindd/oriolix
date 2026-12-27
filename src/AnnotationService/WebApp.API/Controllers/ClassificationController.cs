@@ -1,152 +1,78 @@
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WebApp.API.Application.Classification;
-using WebApp.API.Application.Classification.ClassifyFile;
-using WebApp.API.Application.Classification.ClassifyOnline;
-using WebApp.API.Application.Classification.DeleteNetwork;
-using WebApp.API.Application.Classification.EditNetworkModel;
-using WebApp.API.Application.Classification.GetClassificationReport;
-using WebApp.API.Application.Classification.GetNetworkModel;
-using WebApp.API.Application.Classification.GetNetworkModels;
-using WebApp.API.Application.Classification.UploadModel;
 using WebApp.API.Controllers.Models;
-using WebApp.API.Models.Classification;
 
 namespace WebApp.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api")]
-[Produces("application/json")]
-public class ClassificationController : ControllerBase
+public class ClassificationController(IMediator mediator) : ControllerBase
 {
-    private readonly IMediator _mediator;
-
-    public ClassificationController(IMediator mediator)
-    {
-        _mediator = mediator;
-    }
-
-    [HttpPost("classify-online")]
-    [Authorize]
-    [RequestSizeLimit(536870912)]
-    [ProducesResponseType(typeof(ClassificationReportDto), StatusCodes.Status200OK)]
-    public async Task<IActionResult> ClassifyOnline(
-        [FromForm] OnlineClassificationModel model,
-        CancellationToken cancellationToken
-    )
-    {
-        var report = await _mediator.Send(
-            new ClassifyOnlineCommand(
-                model.NetworkModelId,
-                model.AudioFile.OpenReadStream()
-            ),
-            cancellationToken
-        );
-
-        return Ok(report);
-    }
-
     [HttpPost("classify-file")]
-    [Authorize]
-    [ProducesResponseType(typeof(ClassificationReportDto), StatusCodes.Status200OK)]
-    public async Task<IActionResult> ClassifyFile(
+    public Task<ClassificationReportDto> ClassifyFile(
         [FromBody] FileClassificationModel model,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
-        var report = await _mediator.Send(
-            new ClassifyFileCommand(model.FileId, model.NetworkModelId),
-            cancellationToken
-        );
-
-        return Ok(report);
+        return mediator.Send(new ClassifyFileCommand(model.FileId, model.NetworkModelId), cancellationToken);
     }
 
     [HttpGet("classifications/{reportId:guid}")]
-    [Authorize]
-    [ProducesResponseType(typeof(ClassificationReport), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetClassificationReport(
-        [FromRoute] Guid reportId,
-        CancellationToken cancellationToken
-    )
+    public Task<ClassificationReportDto> GetClassificationReport(Guid reportId, CancellationToken cancellationToken)
     {
-        var report = await _mediator.Send(new GetClassificationReportQuery(reportId), cancellationToken);
-
-        return Ok(report);
+        return mediator.Send(new GetClassificationReportQuery(reportId), cancellationToken);
     }
 
     [HttpGet("classifiers")]
-    [Authorize]
-    [ProducesResponseType(typeof(List<NetworkModelDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetNetworkModels(CancellationToken cancellationToken)
+    public Task<List<NetworkModelDto>> GetNetworkModels(CancellationToken cancellationToken)
     {
-        return Ok(await _mediator.Send(new GetNetworkModelsQuery(), cancellationToken));
+        return mediator.Send(new GetNetworkModelsQuery(), cancellationToken);
     }
 
     [HttpGet("classifiers/{modelId:guid}")]
-    [Authorize]
-    [ProducesResponseType(typeof(NetworkModelDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<NetworkModelDto>> GetNetworkModel(
-        [FromRoute] Guid modelId,
-        CancellationToken cancellationToken
-    )
+    public Task<NetworkModelDto> GetNetworkModel(Guid modelId, CancellationToken cancellationToken)
     {
-        return Ok(await _mediator.Send(new GetNetworkModelQuery(modelId), cancellationToken));
-    }
-
-    [HttpDelete("classifiers/{modelId:guid}")]
-    [Authorize]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult<NetworkModelDto>> DeleteNetworkModel(
-        [FromRoute] Guid modelId,
-        CancellationToken cancellationToken
-    )
-    {
-        await _mediator.Send(new DeleteNetworkCommand(modelId), cancellationToken);
-
-        return NoContent();
+        return mediator.Send(new GetNetworkModelQuery(modelId), cancellationToken);
     }
 
     [HttpPost("classifiers")]
-    [ProducesResponseType(typeof(IdResult), StatusCodes.Status201Created)]
     [DisableRequestSizeLimit]
-    [Authorize]
-    public async Task<ActionResult<IdResult>> UploadModel(
-        [FromForm] UploadNetworkModel uploadNetworkModel,
+    [ProducesResponseType<IdResult>(StatusCodes.Status201Created)]
+    public async Task<CreatedAtActionResult> UploadModel(
+        [FromForm] UploadNetworkModel model,
         CancellationToken cancellationToken)
     {
-        var id = await _mediator.Send(new UploadModelCommand(
-            uploadNetworkModel.Name,
-            uploadNetworkModel.Description,
-            uploadNetworkModel.IsPublic,
-            uploadNetworkModel.NetworkFile,
-            uploadNetworkModel.LabelFile,
-            uploadNetworkModel.FrameDuration,
-            uploadNetworkModel.FrameOverlap
+        var id = await mediator.Send(new UploadModelCommand(
+            model.Name,
+            model.Description,
+            model.IsPublic,
+            model.NetworkFile,
+            model.LabelFile,
+            model.FrameDuration,
+            model.FrameOverlap
         ), cancellationToken);
-        return CreatedAtAction(nameof(GetNetworkModel), new { modelId = id }, new IdResult()
-        {
-            Id = id
-        });
+        return CreatedAtAction(nameof(GetNetworkModel), new { modelId = id }, new IdResult(id));
     }
 
     [HttpPut("classifiers/{modelId:guid}/edit")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [Authorize]
-    public async Task<IActionResult> EditModel(
-        [FromRoute] Guid modelId,
-        [FromBody] EditNetworkModel editNetworkModel,
-        CancellationToken cancellationToken
-    )
+    public async Task<NoContentResult> EditModel(
+        Guid modelId,
+        [FromBody] EditNetworkModel model,
+        CancellationToken cancellationToken)
     {
-        await _mediator.Send(new EditNetworkModelCommand(
-            modelId,
-            editNetworkModel.Name,
-            editNetworkModel.Description,
-            editNetworkModel.IsPublic
-        ), cancellationToken);
+        await mediator.Send(
+            new EditNetworkModelCommand(modelId, model.Name, model.Description, model.IsPublic),
+            cancellationToken);
+        return NoContent();
+    }
 
+    [HttpDelete("classifiers/{modelId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<NoContentResult> DeleteNetworkModel(Guid modelId, CancellationToken cancellationToken)
+    {
+        await mediator.Send(new DeleteNetworkModelCommand(modelId), cancellationToken);
         return NoContent();
     }
 }

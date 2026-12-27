@@ -1,36 +1,30 @@
-using Microsoft.EntityFrameworkCore;
-using WebApp.API.Data;
-using WebApp.API.EventBus.Abstractions;
-using WebApp.API.EventBus.Events;
-using WebApp.API.EventBus.Extensions;
+using WebApp.API.EventBus;
 
 namespace WebApp.API.Application.Classification.IntegrationEvents;
 
 public record ClassificationFailedIntegrationEvent(Guid NetworkId, Guid FileId, string Error) : IntegrationEvent;
 
-public class ClassificationFailedIntegrationEventHandler :
-    IIntegrationEventHandler<ClassificationFailedIntegrationEvent>
+/// <summary>Removes the pending report, so that the classification can be requested again.</summary>
+public class ClassificationFailedIntegrationEventHandler(
+    ApplicationDbContext context,
+    ILogger<ClassificationFailedIntegrationEventHandler> logger
+) : IIntegrationEventHandler<ClassificationFailedIntegrationEvent>
 {
-    private readonly ApplicationDbContext _context;
-
-    public ClassificationFailedIntegrationEventHandler(ApplicationDbContext context)
+    public async Task Handle(ClassificationFailedIntegrationEvent @event, CancellationToken cancellationToken)
     {
-        _context = context;
-    }
+        logger.LogWarning(
+            "Classification of file {FileId} with network {NetworkId} failed: {Error}",
+            @event.FileId,
+            @event.NetworkId,
+            @event.Error);
 
-    public async Task Handle(ClassificationFailedIntegrationEvent @event)
-    {
-        var report = await _context.ClassificationReports
-            .FirstOrDefaultAsync(cp => cp.ClassifierId == @event.NetworkId && cp.FileId == @event.FileId);
+        var report = await context.ClassificationReports.FirstOrDefaultAsync(
+            r => r.ClassifierId == @event.NetworkId && r.FileId == @event.FileId,
+            cancellationToken);
 
-        if (report == null)
-        {
-            throw new InvalidCommandException($"Report for network with id {@event.NetworkId} " +
-                                              $"and file {@event.FileId} not found");
-        }
+        if (report == null) return;
 
-        _context.ClassificationReports.Remove(report);
-
-        await _context.SaveChangesAsync();
+        context.ClassificationReports.Remove(report);
+        await context.SaveChangesAsync(cancellationToken);
     }
 }
