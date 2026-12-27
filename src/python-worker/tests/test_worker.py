@@ -14,6 +14,7 @@ from worker.events import (
     FileUploadedIntegrationEvent,
 )
 from worker.preprocessing import preprocess
+from worker.rebuild import rebuild
 from worker.settings import ClassificationSettings, Settings, SpectrogramSettings
 from worker.spectrogram import MelSpectrogram, read_blocks, to_image
 
@@ -48,7 +49,7 @@ def test_events_use_the_names_of_the_web_application():
     }
 
 
-@pytest.mark.parametrize("samples", [512, 513, 5000, 5001, 16000, 23457])
+@pytest.mark.parametrize("samples", [1, 100, 512, 513, 5000, 5001, 16000, 23457])
 def test_reading_in_blocks_does_not_change_the_spectrogram(tmp_path, samples):
     audio = np.random.default_rng(1).normal(0, 0.1, samples).astype(np.float32)
     path = tmp_path / "a.wav"
@@ -56,8 +57,23 @@ def test_reading_in_blocks_does_not_change_the_spectrogram(tmp_path, samples):
     mel = MelSpectrogram(SPECTROGRAM, SAMPLE_RATE)
 
     in_blocks = mel.of_blocks(read_blocks(path, SPECTROGRAM))
+    at_once = mel.of_blocks(read_blocks(path, replace(SPECTROGRAM, max_samples_per_block=10**6)))
 
-    np.testing.assert_allclose(in_blocks, mel.of(audio, center=False), rtol=1e-3, atol=1e-6)
+    assert in_blocks.shape[1] == max(1, round(samples / SPECTROGRAM.hop_length))
+    np.testing.assert_allclose(in_blocks, at_once, rtol=1e-3, atol=1e-6)
+
+
+@pytest.mark.parametrize("position", [0.02, 0.25, 0.5, 0.98])
+def test_sounds_are_where_they_happen(tmp_path, position):
+    audio = np.zeros(10 * SAMPLE_RATE + 77, dtype=np.float32)
+    audio[int(position * len(audio))] = 1
+    soundfile.write(tmp_path / "a.wav", audio, SAMPLE_RATE)
+
+    mels = MelSpectrogram(SPECTROGRAM, SAMPLE_RATE).of_blocks(read_blocks(tmp_path / "a.wav", SPECTROGRAM))
+
+    loudness = mels.sum(axis=0)
+    center = (loudness * (np.arange(len(loudness)) + 0.5)).sum() / loudness.sum()
+    assert center == pytest.approx(position * len(loudness), abs=0.5)
 
 
 def test_high_tones_are_at_the_top():
@@ -88,6 +104,22 @@ def test_short_and_silent_files(settings, tmp_path, samples):
     preprocess(uploaded("a.wav"), settings)
     with Image.open(tmp_path / "spec.png") as image:
         assert image.getextrema() == (0, 0)
+
+
+def test_existing_spectrograms_can_be_rebuilt(settings, tmp_path):
+    for name in ("a.wav", "b.flac", "new.wav"):
+        soundfile.write(tmp_path / name, tone(1000, 1), SAMPLE_RATE)
+    (tmp_path / "broken.wav").write_bytes(b"no audio")
+    for name in ("a", "b", "broken"):
+        (tmp_path / f"{name}.png").write_bytes(b"old")
+
+    assert rebuild(settings) == (2, 1)
+
+    with Image.open(tmp_path / "a.png") as image:
+        assert image.size == (SAMPLE_RATE // 128, 64)
+    assert (tmp_path / "broken.png").read_bytes() == b"old"
+    # The worker has not come to this one yet.
+    assert not (tmp_path / "new.png").exists()
 
 
 def test_denoising_can_be_enabled(settings, tmp_path):

@@ -23,7 +23,7 @@ public sealed class SpectrogramImages(SpectrogramCacheSettings settings) : ISpec
         SizeLimit = settings.MaxSizeMegabytes * 1024L * 1024L
     });
 
-    private readonly ConcurrentDictionary<string, Lazy<Task<GrayscaleImage>>> _loading = new();
+    private readonly ConcurrentDictionary<(string Path, DateTime WrittenOn), Lazy<Task<GrayscaleImage>>> _loading = new();
 
     public async Task<SpectrogramSize> GetSizeAsync(string path, CancellationToken cancellationToken)
     {
@@ -47,14 +47,16 @@ public sealed class SpectrogramImages(SpectrogramCacheSettings settings) : ISpec
 
     private async Task<GrayscaleImage> GetImage(string path)
     {
-        if (_cache.TryGetValue<GrayscaleImage>(path, out var cached)) return cached!;
+        // The worker can replace an image.
+        var key = (path, File.GetLastWriteTimeUtc(path));
+        if (_cache.TryGetValue<GrayscaleImage>(key, out var cached)) return cached!;
 
         // Requests that arrive while an image is being decoded wait for it instead of decoding it again.
-        var loading = _loading.GetOrAdd(path, key => new Lazy<Task<GrayscaleImage>>(() => Task.Run(() => Load(key))));
+        var loading = _loading.GetOrAdd(key, _ => new Lazy<Task<GrayscaleImage>>(() => Task.Run(() => Load(path))));
         try
         {
             var image = await loading.Value;
-            _cache.Set(path, image, new MemoryCacheEntryOptions
+            _cache.Set(key, image, new MemoryCacheEntryOptions
             {
                 Size = image.Data.Length,
                 SlidingExpiration = settings.SlidingExpiration
@@ -63,7 +65,7 @@ public sealed class SpectrogramImages(SpectrogramCacheSettings settings) : ISpec
         }
         finally
         {
-            _loading.TryRemove(new KeyValuePair<string, Lazy<Task<GrayscaleImage>>>(path, loading));
+            _loading.TryRemove(KeyValuePair.Create(key, loading));
         }
     }
 

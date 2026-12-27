@@ -160,6 +160,17 @@ The management page of RabbitMQ is only reachable from the server itself, on por
 
 The web application trusts the `X-Forwarded-*` headers of whoever connects to it. Do not expose it without a proxy.
 
+### Recalculating spectrograms
+
+Spectrograms are stored next to the recordings. After changing `nFft`, `specOverlap` or `nMels`, and once after an
+upgrade from a version without this command, replace the existing ones:
+
+```shell
+docker exec python-processor python -m worker.rebuild
+```
+
+Browsers may show the old ones for up to an hour.
+
 ### Backups
 
 The container `annotation-backup` saves the database and the uploads every night with [restic](https://restic.net).

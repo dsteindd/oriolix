@@ -27,19 +27,7 @@ class MelSpectrogram:
         return self._filters @ (spectrum.real**2 + spectrum.imag**2)
 
     def of_blocks(self, blocks: Iterable[np.ndarray]) -> np.ndarray:
-        """The blocks have to overlap by n_fft - hop_length samples."""
-        n_fft = self._settings.n_fft
-        mels = []
-        for block in blocks:
-            if len(block) < n_fft:
-                if mels:
-                    break  # The rest does not fill another window.
-                block = np.pad(block, (0, n_fft - len(block)))
-            mels.append(self.of(block, center=False))
-
-        if not mels:
-            raise ValueError("The audio file is empty")
-        return np.concatenate(mels, axis=1)
+        return np.concatenate([self.of(block, center=False) for block in blocks], axis=1)
 
 
 def to_image(mels: np.ndarray) -> np.ndarray:
@@ -53,14 +41,29 @@ def to_image(mels: np.ndarray) -> np.ndarray:
 
 
 def read_blocks(path: Path, settings: SpectrogramSettings) -> Iterable[np.ndarray]:
-    """Reads the file piece by piece, so long recordings do not have to fit into memory."""
-    overlap = settings.n_fft - settings.hop_length
-    windows = max(1, (settings.max_samples_per_block - settings.n_fft) // settings.hop_length + 1)
-    block_size = settings.n_fft + (windows - 1) * settings.hop_length
+    """
+    Reads the file piece by piece, so long recordings do not have to fit into memory. The blocks overlap in such a way
+    that their columns continue each other.
+
+    The columns divide the duration of the file evenly, and each one shows the sound around its middle. For this,
+    silence is added at both ends.
+    """
+    n_fft, hop_length = settings.n_fft, settings.hop_length
+    columns_per_block = max(1, (settings.max_samples_per_block - n_fft) // hop_length + 1)
 
     with soundfile.SoundFile(path) as file:
-        for block in file.blocks(blocksize=block_size, overlap=overlap, dtype="float32", always_2d=True):
-            yield block.mean(axis=1)
+        if file.frames == 0:
+            raise ValueError("The audio file is empty")
+
+        width = max(1, round(file.frames / hop_length))
+        block = np.zeros((n_fft - hop_length) // 2, dtype=np.float32)
+        for first in range(0, width, columns_per_block):
+            columns = min(columns_per_block, width - first)
+            length = n_fft + (columns - 1) * hop_length
+            samples = file.read(length - len(block), dtype="float32", always_2d=True).mean(axis=1)
+            block = np.concatenate([block, samples])
+            yield np.pad(block, (0, length - len(block)))
+            block = block[columns * hop_length :]
 
 
 def save_spectrogram(audio_path: Path, image_path: Path, settings: SpectrogramSettings) -> None:
