@@ -1,29 +1,24 @@
-import {bool} from "yup";
-
 export type LabelSet = {
-    id: string,
-    name: string,
-    description: string,
-    labels: Label[],
-    isPublic: boolean,
-    isOwner: boolean
-}
+    id: string;
+    name: string;
+    description: string;
+    numberOfLabels: number;
+    isPublic: boolean;
+    isOwner: boolean;
+};
 
-export type Label = {
-    id: string,
-    name: string,
-    altName?: string
-}
+export type LabelNames = {
+    name: string;
+    altName?: string;
+};
 
-export type AddLabelSetDTO = {
-    name: string,
-    description: string,
-    isPublic: boolean,
-    labelNames: string[],
-    labelAltNames: string[]
-}
+export type Label = LabelNames & {
+    id: string;
+};
 
-export type ProjectLabels = {
-    primary: Label[],
-    secondary?: Label[]
-}
+export type LabelSetInput = {
+    name: string;
+    description: string;
+    isPublic: boolean;
+    labels: LabelNames[];
+};
