@@ -31,7 +31,7 @@ public class ProjectAccessTests
             await app.SignIn(stranger.Email!),
             [
                 ..paths,
-                $"/api/files/{file.Id}/spectrogram/image",
+                $"/api/files/{file.Id}/spectrogram",
                 $"/api/files/{file.Id}/annotations/download",
                 $"/api/projects/{project.Id}/annotations/download"
             ],

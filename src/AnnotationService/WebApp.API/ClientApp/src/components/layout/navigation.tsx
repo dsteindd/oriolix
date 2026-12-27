@@ -15,6 +15,7 @@ export function Navigation() {
 
     const pages = [
         {label: 'Users', path: '/users', visible: user?.isAdmin},
+        {label: 'Status', path: '/status', visible: user?.isAdmin},
         {label: 'Projects', path: '/projects', visible: user},
         {label: 'Label Sets', path: '/label-sets', visible: user},
         {label: 'Networks', path: '/networks', visible: user && features.classification}

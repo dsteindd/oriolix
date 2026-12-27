@@ -6,6 +6,7 @@ using WebApp.API.EventBus;
 using WebApp.API.Infrastructure.AudioFileStorage;
 using WebApp.API.Infrastructure.DataProtection;
 using WebApp.API.Infrastructure.FileSystem;
+using WebApp.API.Infrastructure.Health;
 using WebApp.API.Infrastructure.Identity;
 using WebApp.API.Infrastructure.Mails;
 using WebApp.API.Infrastructure.NetworkModelStorage;
@@ -37,6 +38,7 @@ public static class StartupExtensions
             .AddMailSender(configuration, environment)
             .AddClamVirusScanner(configuration)
             .AddFileStorage(configuration)
+            .AddHealthMonitoring(configuration)
             .AddWebApi();
     }
 
@@ -54,6 +56,7 @@ public static class StartupExtensions
     {
         services.AddSettings<FileSystemSettings>(configuration);
         services.AddSettings<SpectrogramCacheSettings>(configuration);
+        services.AddSettings<PreprocessingSettings>(configuration);
         services.AddSingleton<IAudioFileStorage, FileSystemAudioFileStorage>();
         services.AddSingleton<INetworkModelStorage, FileSystemNetworkModelStorage>();
         services.AddSingleton<ISpectrogramImages, SpectrogramImages>();

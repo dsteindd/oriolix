@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WebApp.API.Application.Files;
@@ -42,19 +43,40 @@ public class AudioFileController(IMediator mediator) : ControllerBase
         return NoContent();
     }
 
-    /// <summary>A spectrogram never changes once it exists, so the browser may keep its sections.</summary>
-    [HttpGet("files/{id:guid}/spectrogram/image")]
+    /// <summary>Repeats the preprocessing of a file for which it failed or never came to an end.</summary>
+    [HttpPost("files/{id:guid}/preprocessing")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<NoContentResult> RetryPreprocessing(Guid id, CancellationToken cancellationToken)
+    {
+        await mediator.Send(new RetryPreprocessingCommand(id), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("files/{id:guid}/spectrogram")]
+    public Task<SpectrogramDto> GetSpectrogram(
+        Guid id,
+        CancellationToken cancellationToken,
+        [FromQuery] bool denoise = false)
+    {
+        return mediator.Send(new GetSpectrogramQuery(id, denoise), cancellationToken);
+    }
+
+    /// <summary>
+    ///     One pixel of a tile stands for 2^level columns of the spectrogram. Tiles never change once they exist, so
+    ///     the browser may keep them.
+    /// </summary>
+    [HttpGet("files/{id:guid}/spectrogram/tiles/{level:int}/{index:int}")]
     [ResponseCache(Duration = OneHour, Location = ResponseCacheLocation.Client)]
     [ProducesResponseType<FileStreamResult>(StatusCodes.Status200OK)]
-    public async Task<FileStreamResult> GetSpectrogramImage(
+    public async Task<FileStreamResult> GetSpectrogramTile(
         Guid id,
-        [FromQuery] SpectrogramQueryFilter filter,
-        CancellationToken cancellationToken)
+        [Range(0, ISpectrogramImages.MaxLevel)] int level,
+        [Range(0, int.MaxValue)] int index,
+        CancellationToken cancellationToken,
+        [FromQuery] bool denoise = false)
     {
-        var image = await mediator.Send(
-            new GetSpectrogramImageQuery(id, filter.Denoise, filter.ToViewport(), filter.MaxWidth),
-            cancellationToken);
-        return File(image, "image/png");
+        var tile = await mediator.Send(new GetSpectrogramTileQuery(id, denoise, level, index), cancellationToken);
+        return File(tile, "image/png");
     }
 
     [HttpGet("files/{id:guid}/download")]

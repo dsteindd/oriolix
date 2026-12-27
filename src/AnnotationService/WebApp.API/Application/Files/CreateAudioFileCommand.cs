@@ -67,13 +67,9 @@ public class CreateAudioFileCommandHandler(
     {
         try
         {
-            await eventBus.PublishAsync(new FileUploadedIntegrationEvent(
-                audioFile.Id,
-                storage.GetAudioFileUri(audioFile.Id, audioFile.Format),
-                storage.GetSpectrogramUri(audioFile.Id),
-                storage.GetDenoisedAudioFileUri(audioFile.Id, audioFile.Format),
-                storage.GetDenoisedSpectrogramUri(audioFile.Id)
-            ), CancellationToken.None);
+            await eventBus.PublishAsync(
+                FileUploadedIntegrationEvent.For(audioFile, storage),
+                CancellationToken.None);
         }
         catch (ServiceUnavailableException)
         {

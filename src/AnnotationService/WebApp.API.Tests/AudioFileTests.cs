@@ -25,7 +25,7 @@ public class AudioFileTests
         Assert.Equal(Content.Length, app.VirusScanner.ScannedBytes);
         var published = Assert.IsType<FileUploadedIntegrationEvent>(Assert.Single(app.EventBus.Published));
         Assert.Equal(Content, await File.ReadAllBytesAsync(published.FileName));
-        Assert.False(Assert.Single(await client.Get<List<AudioFileDto>>(uploads)).IsPreprocessingFinished);
+        Assert.Equal(AudioFileStatus.Processing, await StatusOf(client, uploads));
     }
 
     [Theory]
@@ -83,6 +83,61 @@ public class AudioFileTests
 
         Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
         Assert.Equal("234", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task A_failed_file_can_be_processed_again()
+    {
+        await using var app = new TestApplication();
+        var (client, uploads) = await Prepare(app);
+        await client.Upload(uploads, "a.wav", "audio/wav", Content);
+        var id = Assert.Single(await client.Get<List<AudioFileDto>>(uploads)).Id;
+        Task<HttpResponseMessage> Retry() => client.Send(HttpMethod.Post, $"/api/files/{id}/preprocessing");
+
+        // Nothing is wrong yet.
+        Assert.Equal(HttpStatusCode.BadRequest, (await Retry()).StatusCode);
+
+        await app.Handle(new FilePreprocessingFailedIntegrationEvent(id));
+        Assert.Equal(AudioFileStatus.Failed, await StatusOf(client, uploads));
+
+        app.EventBus.IsAvailable = false;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Retry()).StatusCode);
+        Assert.Equal(AudioFileStatus.Failed, await StatusOf(client, uploads));
+
+        app.EventBus.IsAvailable = true;
+        Assert.Equal(HttpStatusCode.NoContent, (await Retry()).StatusCode);
+        Assert.Equal(AudioFileStatus.Processing, await StatusOf(client, uploads));
+        var requests = app.EventBus.Published.Cast<FileUploadedIntegrationEvent>().ToList();
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(requests[0].FileName, requests[1].FileName);
+
+        // A late failure of the first attempt does not take back the success of the second one.
+        await app.Handle(new FilePreprocessedIntegrationEvent(id, 10, 44100));
+        await app.Handle(new FilePreprocessingFailedIntegrationEvent(id));
+        Assert.Equal(AudioFileStatus.Ready, await StatusOf(client, uploads));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Retry()).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_file_without_an_answer_from_the_worker_can_be_processed_again()
+    {
+        await using var app = new TestApplication();
+        var (client, uploads) = await Prepare(app);
+        await client.Upload(uploads, "a.wav", "audio/wav", Content);
+        var id = Assert.Single(await client.Get<List<AudioFileDto>>(uploads)).Id;
+        await app.Database(context => context.AudioFiles.ExecuteUpdateAsync(
+            f => f.SetProperty(x => x.PreprocessingRequestedOn, DateTime.UtcNow.AddHours(-2))));
+
+        Assert.Equal(AudioFileStatus.Overdue, await StatusOf(client, uploads));
+        var response = await client.Send(HttpMethod.Post, $"/api/files/{id}/preprocessing");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(AudioFileStatus.Processing, await StatusOf(client, uploads));
+    }
+
+    private static async Task<AudioFileStatus> StatusOf(ApiClient client, string uploads)
+    {
+        return Assert.Single(await client.Get<List<AudioFileDto>>(uploads)).Status;
     }
 
     private static async Task<(ApiClient Client, string Uploads)> Prepare(TestApplication app)

@@ -5,6 +5,8 @@ import type {LabelSet, LabelSetInput} from '../models/label-set';
 import type {ClassificationReport, Network, NetworkInput, NetworkUpload} from '../models/network';
 import type {Project, ProjectInput, ProjectLabels, Share} from '../models/project';
 import type {SessionUser, User} from '../models/session';
+import type {SpectrogramSize} from '../models/spectrogram';
+import type {SystemStatus} from '../models/status';
 import {baseQuery, setAntiforgeryToken} from './base-query';
 
 type FileKey = {projectId: string; fileId: string};
@@ -89,6 +91,14 @@ export const api = createApi({
             invalidatesTags: ['File']
         }),
 
+        retryPreprocessing: build.mutation<void, string>({
+            query: id => ({url: `files/${id}/preprocessing`, method: 'POST'}),
+            invalidatesTags: ['File']
+        }),
+        getSpectrogram: build.query<SpectrogramSize, string>({
+            query: fileId => `files/${fileId}/spectrogram`
+        }),
+
         // Annotations
         getAnnotations: build.query<Annotation[], FileKey>({
             query: ({projectId, fileId}) => `projects/${projectId}/files/${fileId}/annotations`,
@@ -154,6 +164,10 @@ export const api = createApi({
             invalidatesTags: ['User']
         }),
 
+        getStatus: build.query<SystemStatus, void>({
+            query: () => 'status'
+        }),
+
         // Neural networks
         getNetworks: build.query<Network[], void>({
             query: () => 'classifiers',
@@ -210,6 +224,8 @@ export const {
     useGetFilesQuery,
     useGetFileQuery,
     useAddFileMutation,
+    useRetryPreprocessingMutation,
+    useGetSpectrogramQuery,
     useDeleteFileMutation,
     useGetAnnotationsQuery,
     useAddAnnotationMutation,
@@ -221,6 +237,7 @@ export const {
     useDeleteLabelSetMutation,
     useGetUsersQuery,
     useSetAdminMutation,
+    useGetStatusQuery,
     useGetNetworksQuery,
     useGetNetworkQuery,
     useAddNetworkMutation,

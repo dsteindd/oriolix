@@ -13,8 +13,8 @@ public class SpectrogramCacheSettings
 }
 
 /// <summary>
-///     Crops spectrograms. Zooming and panning asks for many sections of the same image in a row, so the decoded
-///     pixels are kept for a while, within a fixed memory budget.
+///     Cuts spectrograms into tiles. Many tiles of the same image are asked for in a row, so the decoded pixels are
+///     kept for a while, within a fixed memory budget.
 /// </summary>
 public sealed class SpectrogramImages(SpectrogramCacheSettings settings) : ISpectrogramImages, IDisposable
 {
@@ -25,17 +25,20 @@ public sealed class SpectrogramImages(SpectrogramCacheSettings settings) : ISpec
 
     private readonly ConcurrentDictionary<string, Lazy<Task<GrayscaleImage>>> _loading = new();
 
-    public async Task<Stream> CropAsync(
-        string path,
-        Func<int, int, PixelArea> selectArea,
-        int? maxWidth,
-        CancellationToken cancellationToken)
+    public async Task<SpectrogramSize> GetSizeAsync(string path, CancellationToken cancellationToken)
+    {
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return await GrayscalePng.ReadSizeAsync(file, cancellationToken);
+    }
+
+    public async Task<Stream?> GetTileAsync(string path, int level, int index, CancellationToken cancellationToken)
     {
         var image = await GetImage(path).WaitAsync(cancellationToken);
-        var section = image.Crop(selectArea(image.Width, image.Height), maxWidth);
+        var start = ((long)index * ISpectrogramImages.TileWidth) << level;
+        if (image.Section(start, ISpectrogramImages.TileWidth, 1 << level) is not { } tile) return null;
 
         var result = new MemoryStream();
-        GrayscalePng.Write(result, section);
+        GrayscalePng.Write(result, tile);
         result.Position = 0;
         return result;
     }

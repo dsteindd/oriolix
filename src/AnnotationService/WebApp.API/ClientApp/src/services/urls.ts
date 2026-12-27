@@ -13,16 +13,6 @@ export const downloads = {
     projectAnnotations: (projectId: string) => `/api/projects/${projectId}/annotations/download`
 };
 
-type Section = {minT: number; maxT: number; minF: number; maxF: number};
-
-/** Rounded, because the browser can only reuse an image that it has loaded with exactly the same address. */
-export function spectrogramUrl(fileId: string, {minT, maxT, minF, maxF}: Section, maxWidth: number): string {
-    const query = new URLSearchParams({
-        minTime: minT.toFixed(3),
-        maxTime: maxT.toFixed(3),
-        minFrequency: minF.toFixed(1),
-        maxFrequency: maxF.toFixed(1),
-        maxWidth: String(maxWidth)
-    });
-    return `/api/files/${fileId}/spectrogram/image?${query}`;
+export function spectrogramTileUrl(fileId: string, {level, index}: {level: number; index: number}): string {
+    return `/api/files/${fileId}/spectrogram/tiles/${level}/${index}`;
 }

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.IO.Hashing;
+using WebApp.API.Application.Files;
 
 namespace WebApp.API.Infrastructure.Spectrograms;
 
@@ -14,6 +15,19 @@ public static class GrayscalePng
     private const byte SubFilter = 1;
 
     private static ReadOnlySpan<byte> Signature => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+    /// <summary>Only reads the start of the image.</summary>
+    public static async Task<SpectrogramSize> ReadSizeAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        // The header is always the first chunk: the signature, 8 bytes of length and type, then width and height.
+        var start = new byte[Signature.Length + 16];
+        await stream.ReadExactlyAsync(start, cancellationToken);
+        if (!start.AsSpan().StartsWith(Signature)) throw new InvalidDataException("Not a PNG image");
+
+        return new SpectrogramSize(
+            BinaryPrimitives.ReadInt32BigEndian(start.AsSpan(^8)),
+            BinaryPrimitives.ReadInt32BigEndian(start.AsSpan(^4)));
+    }
 
     public static GrayscaleImage Read(Stream stream)
     {

@@ -23,6 +23,8 @@ services:
       RabbitMQSettings__EventBusConnection: event-queue
       RabbitMQSettings__EventBusRetryCount: 5
       RabbitMQSettings__SubscriptionClientName: Annotations
+      # The administrator is told about problems if this is empty.
+      HealthSettings__AlertMail: ${alertMail:-}
     volumes:
       - "./uploads:/app/uploads"
       - "./logs:/app/logs"

@@ -11,9 +11,8 @@ public class FilePreprocessedIntegrationEventHandler(
 {
     public async Task Handle(FilePreprocessedIntegrationEvent @event, CancellationToken cancellationToken)
     {
-        var file = await context.AudioFiles
-            .Where(f => f.Id == @event.FileId)
-            .SingleOrNotFoundAsync("File", @event.FileId, cancellationToken);
+        var file = await context.AudioFiles.SingleOrDefaultAsync(f => f.Id == @event.FileId, cancellationToken);
+        if (file == null) return; // Deleted in the meantime
 
         file.FinishPreProcessing((float)@event.DurationSeconds, @event.SampleRate);
         await context.SaveChangesAsync(cancellationToken);

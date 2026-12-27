@@ -30,6 +30,9 @@ public class AudioFileEntityTypeConfiguration : IEntityTypeConfiguration<AudioFi
         builder.Property(af => af.SampleRate);
 
         builder.Property(af => af.IsPreprocessingFinished);
+        builder.Property(af => af.HasPreprocessingFailed);
+        builder.Property(af => af.PreprocessingRequestedOn)
+            .ApplyUtcConversion();
 
         builder.HasMany(af => af.Annotations)
             .WithOne()

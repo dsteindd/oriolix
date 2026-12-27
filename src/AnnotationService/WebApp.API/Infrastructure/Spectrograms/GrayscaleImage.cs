@@ -1,5 +1,3 @@
-using WebApp.API.Application.Files;
-
 namespace WebApp.API.Infrastructure.Spectrograms;
 
 /// <summary>One byte per pixel, row by row from the top.</summary>
@@ -7,34 +5,39 @@ public sealed record GrayscaleImage(byte[] Data, int Width, int Height)
 {
     public ReadOnlySpan<byte> Row(int y) => Data.AsSpan(y * Width, Width);
 
-    /// <summary>Copies a section. Neighbouring columns are averaged where it is wider than the limit.</summary>
-    public GrayscaleImage Crop(PixelArea area, int? maxWidth = null)
+    /// <summary>
+    ///     A section of the full height, in which every pixel is the average of the given number of columns. The last
+    ///     pixel of the image may stand for fewer. Null if the section starts beyond the end.
+    /// </summary>
+    public GrayscaleImage? Section(long start, int maxWidth, int columnsPerPixel)
     {
-        var width = Math.Min(area.Width, maxWidth ?? area.Width);
-        var data = new byte[width * area.Height];
+        if (start < 0 || start >= Width) return null;
 
-        for (var y = 0; y < area.Height; y++)
+        var columns = (int)Math.Min((long)maxWidth * columnsPerPixel, Width - start);
+        var width = (columns + columnsPerPixel - 1) / columnsPerPixel;
+        var data = new byte[width * Height];
+
+        for (var y = 0; y < Height; y++)
         {
-            var source = Row(area.Y + y).Slice(area.X, area.Width);
+            var source = Row(y).Slice((int)start, columns);
             var target = data.AsSpan(y * width, width);
 
-            if (width == area.Width) source.CopyTo(target);
-            else Shrink(source, target);
+            if (columnsPerPixel == 1) source.CopyTo(target);
+            else Shrink(source, target, columnsPerPixel);
         }
 
-        return new GrayscaleImage(data, width, area.Height);
+        return new GrayscaleImage(data, width, Height);
     }
 
-    private static void Shrink(ReadOnlySpan<byte> source, Span<byte> target)
+    private static void Shrink(ReadOnlySpan<byte> source, Span<byte> target, int columnsPerPixel)
     {
-        var start = 0;
-        for (var x = 0; x < target.Length; x++)
+        foreach (ref var pixel in target)
         {
-            var end = (int)((x + 1L) * source.Length / target.Length);
+            var columns = source[..Math.Min(columnsPerPixel, source.Length)];
             long sum = 0;
-            foreach (var value in source[start..end]) sum += value;
-            target[x] = (byte)(sum / (end - start));
-            start = end;
+            foreach (var value in columns) sum += value;
+            pixel = (byte)(sum / columns.Length);
+            source = source[columns.Length..];
         }
     }
 }

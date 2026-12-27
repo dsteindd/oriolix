@@ -16,9 +16,9 @@ public class AudioFileDto
     public float Duration { get; init; }
     public int SampleRate { get; init; }
     public int NumAnnotations { get; init; }
-    public bool IsPreprocessingFinished { get; init; }
+    public AudioFileStatus Status { get; init; }
 
-    public static readonly Expression<Func<AudioFile, AudioFileDto>> Projection = f => new AudioFileDto
+    public static Expression<Func<AudioFile, AudioFileDto>> Projection(DateTime overdueBefore) => f => new AudioFileDto
     {
         Id = f.Id,
         Name = f.Name,
@@ -31,6 +31,9 @@ public class AudioFileDto
         Duration = f.Duration ?? 0,
         SampleRate = f.SampleRate ?? 0,
         NumAnnotations = f.Annotations.Count,
-        IsPreprocessingFinished = f.IsPreprocessingFinished
+        Status = f.IsPreprocessingFinished ? AudioFileStatus.Ready
+            : f.HasPreprocessingFailed ? AudioFileStatus.Failed
+            : f.PreprocessingRequestedOn < overdueBefore ? AudioFileStatus.Overdue
+            : AudioFileStatus.Processing
     };
 }

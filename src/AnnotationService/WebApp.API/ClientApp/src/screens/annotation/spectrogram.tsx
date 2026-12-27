@@ -145,7 +145,14 @@ export function Spectrogram({
             }}
         >
             <div ref={measureRef} style={{position: 'relative', height, overflow: 'hidden'}}>
-                <SpectrogramImage fileId={fileId} viewport={viewport} width={size.width} filter={imageFilter}/>
+                <SpectrogramImage
+                    fileId={fileId}
+                    bounds={bounds}
+                    viewport={viewport}
+                    width={size.width}
+                    height={height}
+                    filter={imageFilter}
+                />
                 <div
                     ref={playbackBarRef}
                     style={{position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: lineColor}}
@@ -286,6 +293,6 @@ function DrawingShape({tool, drawing, viewport, size, color}: DrawingShapeProps)
 function toPixels(points: AnnotationPoint[], viewport: Viewport, {width, height}: Size): [number, number][] {
     return points.map(point => {
         const {x, y} = toPosition(point, viewport);
-        return [Math.round(x * width), Math.round(y * height)];
+        return [x * width, y * height];
     });
 }

@@ -11,6 +11,7 @@ import {AddNetwork, EditNetwork} from './screens/networks/network-screens';
 import {NetworkOverview} from './screens/networks/network-overview';
 import {ProjectOverview} from './screens/projects/project-overview';
 import {AddProject, EditProject} from './screens/projects/project-screens';
+import {StatusOverview} from './screens/status/status-overview';
 import {UserOverview} from './screens/users/user-overview';
 import {features} from './settings';
 
@@ -45,6 +46,7 @@ export function App() {
                         </Route>
                         <Route element={<ProtectedRoute adminOnly/>}>
                             <Route path="/users" element={<UserOverview/>}/>
+                            <Route path="/status" element={<StatusOverview/>}/>
                         </Route>
                         <Route path="/licenses" element={<Licenses/>}/>
                         <Route path="*" element={<p>This page does not exist.</p>}/>

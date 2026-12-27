@@ -106,3 +106,33 @@ it('keeps the user list to administrators', async () => {
     open('/users');
     expect(await screen.findByText('You are not allowed to view this page!')).toBeTruthy();
 });
+
+it('offers to process files again that failed', async () => {
+    const file = {id: 'f1', projectId: 'p1', name: 'broken.wav', uploadedOn: '2026-01-01', numAnnotations: 0};
+    responses['/api/projects/p1/files'] = [
+        {...file, status: 'Failed'},
+        {...file, id: 'f2', name: 'new.wav', status: 'Processing'}
+    ];
+    open('/projects/p1/files');
+
+    expect(await screen.findByText(/could not be processed/)).toBeTruthy();
+    expect(screen.getByRole('button', {name: 'Actions for new.wav'})).toHaveProperty('disabled', true);
+    await userEvent.click(screen.getByRole('button', {name: 'Actions for broken.wav'}));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Process Again'}));
+    await waitFor(() => expect(writes).toMatchObject([{method: 'POST', path: '/api/files/f1/preprocessing'}]));
+});
+
+it('shows administrators what does not work', async () => {
+    user = {id: '1', name: 'Ada', isAdmin: true};
+    responses['/api/status'] = {
+        status: 'Unhealthy',
+        checkedOn: '2026-01-01T10:00:00Z',
+        services: [
+            {name: 'Database', status: 'Healthy'},
+            {name: 'Worker', status: 'Unhealthy', description: 'The worker is not running'}
+        ]
+    };
+    open('/status');
+    expect(await screen.findByText('Not working: The worker is not running')).toBeTruthy();
+    expect(screen.getByText('Working')).toBeTruthy();
+});

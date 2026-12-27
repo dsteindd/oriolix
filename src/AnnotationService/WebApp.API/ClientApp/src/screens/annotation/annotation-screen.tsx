@@ -37,7 +37,7 @@ export default function AnnotationScreen() {
             {file => (
                 <>
                     <h1>{file.name}</h1>
-                    {file.isPreprocessingFinished && file.duration && file.sampleRate ? (
+                    {file.status === 'Ready' && file.duration && file.sampleRate ? (
                         <AnnotationEditor
                             key={file.id}
                             file={file}
@@ -45,7 +45,11 @@ export default function AnnotationScreen() {
                             maxFrequency={file.sampleRate / 2}
                         />
                     ) : (
-                        <p>This file is still being processed.</p>
+                        <p>
+                            {file.status === 'Failed'
+                                ? 'This file could not be processed.'
+                                : 'This file is still being processed.'}
+                        </p>
                     )}
                 </>
             )}

@@ -12,6 +12,9 @@ from worker.settings import RabbitMqSettings
 
 logger = logging.getLogger(__name__)
 
+INTERRUPTIONS = "x-interruptions"
+MAX_INTERRUPTIONS = 3
+
 
 @dataclass(frozen=True)
 class Subscription:
@@ -62,7 +65,25 @@ class EventBus:
             subscription = self._subscriptions[message.routing_key]
             event = subscription.event_type.from_json(message.body)
             logger.info("Received %s", event)
+            interruptions = message.headers.get(INTERRUPTIONS, 0)
+            if message.redelivered:
+                # Either the worker was restarted or this event made it crash, for example for lack of memory. The
+                # count travels with the message, so that such an event cannot block all others forever.
+                interruptions += 1
+                if interruptions < MAX_INTERRUPTIONS:
+                    await exchange.publish(
+                        aio_pika.Message(
+                            message.body,
+                            headers={INTERRUPTIONS: interruptions},
+                            delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+                        ),
+                        routing_key=message.routing_key,
+                    )
+                    return
+
             try:
+                if interruptions >= MAX_INTERRUPTIONS:
+                    raise RuntimeError(f"The worker stopped {interruptions} times while handling this event")
                 result = await asyncio.to_thread(subscription.handle, event)
             except Exception as error:
                 logger.exception("Could not handle %s", message.routing_key)

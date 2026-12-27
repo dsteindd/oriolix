@@ -30,6 +30,7 @@ public class AudioFile : BaseEntity
         Longitude = longitude;
         StartedOn = startedOn;
         UploadedOn = DateTime.UtcNow;
+        PreprocessingRequestedOn = UploadedOn;
     }
 
     public string Name { get; } = null!;
@@ -43,6 +44,8 @@ public class AudioFile : BaseEntity
     public int? SampleRate { get; private set; }
     public List<Annotation> Annotations { get; } = [];
     public bool IsPreprocessingFinished { get; private set; }
+    public bool HasPreprocessingFailed { get; private set; }
+    public DateTime PreprocessingRequestedOn { get; private set; }
     public AudioFileFormat Format { get; }
 
     public static AudioFile New(
@@ -61,5 +64,18 @@ public class AudioFile : BaseEntity
         Duration = duration;
         SampleRate = sampleRate;
         IsPreprocessingFinished = true;
+        HasPreprocessingFailed = false;
+    }
+
+    /// <summary>Requests may be repeated. Once one of them has succeeded, a failure of another does not matter.</summary>
+    public void FailPreprocessing()
+    {
+        if (!IsPreprocessingFinished) HasPreprocessingFailed = true;
+    }
+
+    public void RestartPreprocessing()
+    {
+        HasPreprocessingFailed = false;
+        PreprocessingRequestedOn = DateTime.UtcNow;
     }
 }

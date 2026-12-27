@@ -268,6 +268,9 @@ namespace WebApp.API.Migrations
                         .IsRequired()
                         .HasColumnType("longtext");
 
+                    b.Property<bool>("HasPreprocessingFailed")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<bool>("IsPreprocessingFinished")
                         .HasColumnType("tinyint(1)");
 
@@ -283,6 +286,9 @@ namespace WebApp.API.Migrations
 
                     b.Property<Guid?>("OwnerId")
                         .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("PreprocessingRequestedOn")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("char(36)");

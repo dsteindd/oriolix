@@ -2,8 +2,11 @@ namespace WebApp.API.Application.Files;
 
 public record GetAudioFileDetailsQuery(Guid FileId) : IRequest<AudioFileDto>;
 
-public class GetAudioFileDetailsQueryHandler(ApplicationDbContext context, IProjectAccess access)
-    : IRequestHandler<GetAudioFileDetailsQuery, AudioFileDto>
+public class GetAudioFileDetailsQueryHandler(
+    ApplicationDbContext context,
+    IProjectAccess access,
+    PreprocessingSettings settings
+) : IRequestHandler<GetAudioFileDetailsQuery, AudioFileDto>
 {
     public async Task<AudioFileDto> Handle(GetAudioFileDetailsQuery request, CancellationToken cancellationToken)
     {
@@ -11,7 +14,7 @@ public class GetAudioFileDetailsQueryHandler(ApplicationDbContext context, IProj
 
         return await context.AudioFiles
             .Where(f => f.Id == request.FileId)
-            .Select(AudioFileDto.Projection)
+            .Select(AudioFileDto.Projection(settings.OverdueBefore))
             .SingleOrNotFoundAsync("File", request.FileId, cancellationToken);
     }
 }

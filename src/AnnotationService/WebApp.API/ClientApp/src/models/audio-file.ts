@@ -1,3 +1,6 @@
+/** Overdue files should be finished by now, but may still get there. */
+export type AudioFileStatus = 'Processing' | 'Overdue' | 'Failed' | 'Ready';
+
 export type AudioFile = {
     id: string;
     projectId: string;
@@ -7,7 +10,7 @@ export type AudioFile = {
     duration?: number;
     sampleRate?: number;
     numAnnotations: number;
-    isPreprocessingFinished: boolean;
+    status: AudioFileStatus;
 };
 
 export type AudioFileInput = {

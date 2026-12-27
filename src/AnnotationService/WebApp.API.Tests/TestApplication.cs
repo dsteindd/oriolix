@@ -59,6 +59,15 @@ public sealed class TestApplication : WebApplicationFactory<Program>
         return await action(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
     }
 
+    /// <summary>What happens when an event of the worker arrives.</summary>
+    public async Task Handle<T>(T @event) where T : IntegrationEvent
+    {
+        await using var scope = Services.CreateAsyncScope();
+        await scope.ServiceProvider
+            .GetRequiredService<IIntegrationEventHandler<T>>()
+            .Handle(@event, CancellationToken.None);
+    }
+
     public async Task<ApplicationUser> AddUser(string name)
     {
         await using var scope = Services.CreateAsyncScope();

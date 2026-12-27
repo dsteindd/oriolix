@@ -1,5 +1,4 @@
 using WebApp.API.EventBus;
-using WebApp.API.Models.AudioFiles;
 
 namespace WebApp.API.Application.Files.IntegrationEvents;
 
@@ -7,7 +6,6 @@ public record FilePreprocessingFailedIntegrationEvent(Guid FileId) : Integration
 
 public class FilePreprocessingFailedIntegrationEventHandler(
     ApplicationDbContext context,
-    IAudioFileStorage storage,
     ILogger<FilePreprocessingFailedIntegrationEventHandler> logger
 ) : IIntegrationEventHandler<FilePreprocessingFailedIntegrationEvent>
 {
@@ -16,10 +14,9 @@ public class FilePreprocessingFailedIntegrationEventHandler(
         var file = await context.AudioFiles.SingleOrDefaultAsync(f => f.Id == @event.FileId, cancellationToken);
         if (file == null) return;
 
-        logger.LogWarning("Preprocessing of file {FileId} failed. The file is removed", @event.FileId);
+        logger.LogWarning("Preprocessing of file {FileId} failed. It can be tried again", @event.FileId);
 
-        context.AudioFiles.Remove(file);
+        file.FailPreprocessing();
         await context.SaveChangesAsync(cancellationToken);
-        storage.DeleteAudioFile(file.Id, file.Format);
     }
 }

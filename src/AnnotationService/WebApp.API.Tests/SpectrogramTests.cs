@@ -1,3 +1,4 @@
+using System.Net;
 using WebApp.API.Application.Files;
 using WebApp.API.Infrastructure.Spectrograms;
 
@@ -5,68 +6,68 @@ namespace WebApp.API.Tests;
 
 public class SpectrogramTests
 {
-    private const int Width = 1000;
-    private const int Height = 128;
-    private const double Duration = 10;
-    private const double MaxFrequency = 22050;
+    // Uses every filter type and spreads its pixels over two chunks.
+    private const string Fixture = "Fixtures/all-filters.png";
 
     [Fact]
-    public void The_full_range_covers_the_image()
+    public async Task Tiles_have_the_pixels_of_the_original()
     {
-        Assert.Equal(new PixelArea(0, 0, Width, Height), ToPixels(new(0, Duration, 0, MaxFrequency)));
-    }
-
-    [Fact]
-    public void Frequencies_follow_the_mel_scale()
-    {
-        // 1000 Hz lies at 25.3% of the mel range up to 22050 Hz.
-        var area = ToPixels(new(2, 5, 0, 1000));
-
-        Assert.Equal(new PixelArea(200, 95, 300, 33), area);
-    }
-
-    [Theory]
-    [InlineData(-5, 20, -100, 99999)]
-    [InlineData(10, 10, 22050, 22050)]
-    [InlineData(5, 2, 1000, 500)]
-    [InlineData(50, 60, 0, 0)]
-    public void Any_viewport_ends_up_inside_the_image(double minTime, double maxTime, double minFreq, double maxFreq)
-    {
-        var area = ToPixels(new(minTime, maxTime, minFreq, maxFreq));
-
-        Assert.True(area is { X: >= 0, Y: >= 0, Width: >= 1, Height: >= 1 });
-        Assert.True(area.X + area.Width <= Width && area.Y + area.Height <= Height);
-    }
-
-    [Fact]
-    public async Task Sections_have_the_pixels_of_the_original()
-    {
-        // The image uses every filter type and spreads its pixels over two chunks.
         var expected = new GrayscaleImage(await File.ReadAllBytesAsync("Fixtures/all-filters.raw"), 300, 120);
         using var images = new SpectrogramImages(new SpectrogramCacheSettings { MaxSizeMegabytes = 1 });
+
+        Assert.Equal(new SpectrogramSize(300, 120), await images.GetSizeAsync(Fixture, CancellationToken.None));
 
         // The second round is answered from the cache.
         for (var round = 0; round < 2; round++)
         {
-            await using var stream = await images.CropAsync(
-                "Fixtures/all-filters.png", (_, _) => new(7, 3, 211, 105), maxWidth: null, CancellationToken.None);
-            var section = GrayscalePng.Read(stream);
-
-            Assert.Equal((211, 105), (section.Width, section.Height));
-            for (var y = 0; y < section.Height; y++)
-            {
-                Assert.Equal(expected.Row(y + 3).Slice(7, 211), section.Row(y));
-            }
+            await using var stream = await images.GetTileAsync(Fixture, level: 0, index: 0, CancellationToken.None);
+            var tile = GrayscalePng.Read(stream!);
+            Assert.Equal((300, 120), (tile.Width, tile.Height));
+            Assert.Equal(expected.Data, tile.Data);
         }
+
+        Assert.Null(await images.GetTileAsync(Fixture, level: 0, index: 1, CancellationToken.None));
+        Assert.Null(await images.GetTileAsync(Fixture, level: 16, index: int.MaxValue, CancellationToken.None));
     }
 
     [Fact]
-    public void Sections_wider_than_the_screen_are_averaged()
+    public void Sections_average_a_fixed_number_of_columns()
     {
-        var image = new GrayscaleImage([0, 10, 20, 30, 40, 50, 60, 9], 8, 1);
+        var image = new GrayscaleImage([0, 10, 20, 30, 40, 50, 60, 9, 8], 9, 1);
 
-        Assert.Equal([15, 35, 55], image.Crop(new(1, 0, 6, 1), maxWidth: 3).Data);
-        Assert.Equal([10, 20, 30], image.Crop(new(1, 0, 3, 1), maxWidth: 5).Data);
+        Assert.Equal([10, 20, 30], image.Section(1, maxWidth: 3, columnsPerPixel: 1)!.Data);
+        Assert.Equal([5, 25], image.Section(0, maxWidth: 2, columnsPerPixel: 2)!.Data);
+        // Nothing is left for the second column of the last pixel.
+        Assert.Equal([45, 34, 8], image.Section(4, maxWidth: 5, columnsPerPixel: 2)!.Data);
+        Assert.Null(image.Section(9, maxWidth: 1, columnsPerPixel: 1));
+    }
+
+    [Fact]
+    public async Task Tiles_are_only_served_to_members()
+    {
+        await using var app = new TestApplication();
+        var owner = await app.AddUser("owner");
+        var stranger = await app.AddUser("stranger");
+        var file = await app.AddFile(await app.AddProject(owner));
+        File.Copy(Fixture, app.Storage.GetSpectrogramUri(file.Id));
+        var spectrogram = $"/api/files/{file.Id}/spectrogram";
+        var client = await app.SignIn(owner.Email!);
+
+        Assert.Equal(new SpectrogramDto(300, 120, 512), await client.Get<SpectrogramDto>(spectrogram));
+        var tile = await client.Http.GetAsync($"{spectrogram}/tiles/1/0");
+        Assert.Equal("image/png", tile.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(150, GrayscalePng.Read(await tile.Content.ReadAsStreamAsync()).Width);
+        foreach (var missing in new[] { "0/1", "17/0", "0/-1" })
+        {
+            var response = await client.Http.GetAsync($"{spectrogram}/tiles/{missing}");
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        var strangerClient = await app.SignIn(stranger.Email!);
+        Assert.Equal(HttpStatusCode.Forbidden, (await strangerClient.Http.GetAsync(spectrogram)).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await strangerClient.Http.GetAsync($"{spectrogram}/tiles/0/0")).StatusCode);
     }
 
     [Fact]
@@ -80,10 +81,5 @@ public class SpectrogramTests
         stream.Position = 0;
 
         Assert.Equal(200, GrayscalePng.Read(stream).Row(1)[^1]);
-    }
-
-    private static PixelArea ToPixels(SpectrogramViewport viewport)
-    {
-        return viewport.ToPixels(Width, Height, Duration, MaxFrequency);
     }
 }

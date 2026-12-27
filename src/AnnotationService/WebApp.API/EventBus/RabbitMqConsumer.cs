@@ -13,7 +13,7 @@ public class RabbitMqConsumer(
     ILogger<RabbitMqConsumer> logger
 ) : BackgroundService
 {
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
 
     private readonly Dictionary<string, EventSubscription> _subscriptions =
         subscriptions.ToDictionary(s => s.EventName);
@@ -90,8 +90,14 @@ public class RabbitMqConsumer(
         }
         catch (Exception ex)
         {
-            // A failing event would fail again, so it is dropped rather than redelivered forever.
+            // The database may be restarting, so there is a second attempt. A third one would fail as well.
             logger.LogError(ex, "Could not handle event {EventName}", delivery.RoutingKey);
+            if (!delivery.Redelivered)
+            {
+                await Task.Delay(RetryDelay, stoppingToken);
+                await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: true, stoppingToken);
+                return;
+            }
         }
 
         await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, stoppingToken);
