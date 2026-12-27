@@ -6,5 +6,5 @@ public interface ISpectrogramImages
     ///     Writes the area of a grayscale spectrogram that <paramref name="selectArea" /> picks from its width and
     ///     height as a PNG.
     /// </summary>
-    Task<Stream> CropAsync(string path, Func<int, int, PixelArea> selectArea, CancellationToken cancellationToken);
+    Task<Stream> CropAsync(string path, Func<int, int, PixelArea> selectArea, int? maxWidth, CancellationToken cancellationToken);
 }

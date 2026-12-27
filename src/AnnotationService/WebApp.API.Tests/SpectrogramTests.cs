@@ -1,4 +1,3 @@
-using SkiaSharp;
 using WebApp.API.Application.Files;
 using WebApp.API.Infrastructure.Spectrograms;
 
@@ -42,45 +41,45 @@ public class SpectrogramTests
     [Fact]
     public async Task Sections_have_the_pixels_of_the_original()
     {
-        var path = Path.GetTempFileName();
-        try
+        // The image uses every filter type and spreads its pixels over two chunks.
+        var expected = new GrayscaleImage(await File.ReadAllBytesAsync("Fixtures/all-filters.raw"), 300, 120);
+        using var images = new SpectrogramImages(new SpectrogramCacheSettings { MaxSizeMegabytes = 1 });
+
+        // The second round is answered from the cache.
+        for (var round = 0; round < 2; round++)
         {
-            using (var original = new SKBitmap(new SKImageInfo(50, 20, SKColorType.Gray8, SKAlphaType.Opaque)))
+            await using var stream = await images.CropAsync(
+                "Fixtures/all-filters.png", (_, _) => new(7, 3, 211, 105), maxWidth: null, CancellationToken.None);
+            var section = GrayscalePng.Read(stream);
+
+            Assert.Equal((211, 105), (section.Width, section.Height));
+            for (var y = 0; y < section.Height; y++)
             {
-                for (var y = 0; y < 20; y++)
-                {
-                    for (var x = 0; x < 50; x++) original.SetPixel(x, y, Gray(x, y));
-                }
-
-                await using var file = File.Create(path);
-                original.Encode(file, SKEncodedImageFormat.Png, 100);
-            }
-
-            using var images = new SpectrogramImages(new SpectrogramCacheSettings { MaxSizeMegabytes = 1 });
-
-            // The second round is answered from the cache.
-            for (var round = 0; round < 2; round++)
-            {
-                await using var stream = await images.CropAsync(path, (_, _) => new(7, 3, 11, 5), default);
-                using var section = SKBitmap.Decode(stream);
-
-                Assert.Equal((11, 5), (section.Width, section.Height));
-                for (var y = 0; y < 5; y++)
-                {
-                    for (var x = 0; x < 11; x++) Assert.Equal(Gray(x + 7, y + 3), section.GetPixel(x, y));
-                }
+                Assert.Equal(expected.Row(y + 3).Slice(7, 211), section.Row(y));
             }
         }
-        finally
-        {
-            File.Delete(path);
-        }
+    }
 
-        static SKColor Gray(int x, int y)
-        {
-            var value = (byte)(x + y * 5);
-            return new SKColor(value, value, value);
-        }
+    [Fact]
+    public void Sections_wider_than_the_screen_are_averaged()
+    {
+        var image = new GrayscaleImage([0, 10, 20, 30, 40, 50, 60, 9], 8, 1);
+
+        Assert.Equal([15, 35, 55], image.Crop(new(1, 0, 6, 1), maxWidth: 3).Data);
+        Assert.Equal([10, 20, 30], image.Crop(new(1, 0, 3, 1), maxWidth: 5).Data);
+    }
+
+    [Fact]
+    public void Very_wide_images_are_supported()
+    {
+        var image = new GrayscaleImage(new byte[3_000_000 * 2], 3_000_000, 2);
+        image.Data[^1] = 200;
+        var stream = new MemoryStream();
+
+        GrayscalePng.Write(stream, image);
+        stream.Position = 0;
+
+        Assert.Equal(200, GrayscalePng.Read(stream).Row(1)[^1]);
     }
 
     private static PixelArea ToPixels(SpectrogramViewport viewport)

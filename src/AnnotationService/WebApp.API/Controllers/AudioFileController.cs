@@ -52,7 +52,7 @@ public class AudioFileController(IMediator mediator) : ControllerBase
         CancellationToken cancellationToken)
     {
         var image = await mediator.Send(
-            new GetSpectrogramImageQuery(id, filter.Denoise, filter.ToViewport()),
+            new GetSpectrogramImageQuery(id, filter.Denoise, filter.ToViewport(), filter.MaxWidth),
             cancellationToken);
         return File(image, "image/png");
     }

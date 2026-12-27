@@ -5,7 +5,6 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <TypeScriptCompileBlocked>true</TypeScriptCompileBlocked>
-        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <IsPackable>false</IsPackable>
         <SpaRoot>ClientApp\</SpaRoot>
         <DefaultItemExcludes>$(DefaultItemExcludes);$(SpaRoot)**;logs\**;Uploads\**;mails\**;temp-keys\**</DefaultItemExcludes>
@@ -30,8 +29,7 @@
         <PackageReference Include="nClam" Version="9.0.0" />
         <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
         <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
-        <PackageReference Include="SkiaSharp" Version="4.159.0" />
-        <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+        <PackageReference Include="System.IO.Hashing" Version="10.0.16" />
         <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
     </ItemGroup>
 

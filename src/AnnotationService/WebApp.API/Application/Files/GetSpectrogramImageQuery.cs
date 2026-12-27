@@ -2,8 +2,12 @@ using WebApp.API.Models.AudioFiles;
 
 namespace WebApp.API.Application.Files;
 
-/// <summary>Without a viewport the whole spectrogram is returned.</summary>
-public record GetSpectrogramImageQuery(Guid FileId, bool Denoise, SpectrogramViewport? Viewport) : IRequest<Stream>;
+/// <summary>
+///     Without a viewport the whole spectrogram is returned. A long recording has far more columns than a screen, so
+///     <paramref name="MaxWidth" /> limits what is sent.
+/// </summary>
+public record GetSpectrogramImageQuery(Guid FileId, bool Denoise, SpectrogramViewport? Viewport, int? MaxWidth)
+    : IRequest<Stream>;
 
 public class GetSpectrogramImageQueryHandler(
     ApplicationDbContext context,
@@ -33,6 +37,7 @@ public class GetSpectrogramImageQueryHandler(
         return await images.CropAsync(
             path,
             (width, height) => viewport.ToPixels(width, height, file.Duration.Value, file.SampleRate.Value / 2d),
+            request.MaxWidth,
             cancellationToken);
     }
 }

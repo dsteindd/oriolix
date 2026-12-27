@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using WebApp.API.Application.Files;
 
 namespace WebApp.API.Controllers.Models;
@@ -9,6 +10,10 @@ public class SpectrogramQueryFilter
     public double? MaxTime { get; set; }
     public double? MinFrequency { get; set; }
     public double? MaxFrequency { get; set; }
+
+    /// <summary>The most pixels per row that the client can show.</summary>
+    [Range(1, int.MaxValue)]
+    public int? MaxWidth { get; set; }
 
     /// <summary>Null, meaning everything, unless all four limits are given.</summary>
     public SpectrogramViewport? ToViewport()
