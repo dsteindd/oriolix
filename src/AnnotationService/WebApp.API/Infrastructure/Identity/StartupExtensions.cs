@@ -25,6 +25,8 @@ public static class StartupExtensions
                     RequireDigit = true,
                     RequireNonAlphanumeric = false
                 };
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddDefaultTokenProviders()
