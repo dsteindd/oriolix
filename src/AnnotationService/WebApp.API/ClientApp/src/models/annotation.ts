@@ -1,4 +1,4 @@
-import type {LabelNames} from './label-set';
+import type {Label, LabelNames} from './label-set';
 
 export type AnnotationPoint = {
     time: number;
@@ -16,8 +16,18 @@ export type Annotation = {
     isOwned: boolean;
 };
 
-export type AnnotationInput = {
-    primaryLabelId: string;
-    secondaryLabelId?: string;
+export type NewAnnotation = {
     points: AnnotationPoint[];
+    primaryLabel: Label;
+    secondaryLabel?: Label;
+    confidence?: number;
+};
+
+/** Everything that is missing stays as it is. */
+export type AnnotationChange = {
+    points?: AnnotationPoint[];
+    primaryLabel?: Label;
+    /** Null removes the label. */
+    secondaryLabel?: Label | null;
+    confidence?: number;
 };

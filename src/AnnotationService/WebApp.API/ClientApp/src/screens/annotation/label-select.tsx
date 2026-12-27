@@ -1,5 +1,6 @@
-import {Autocomplete, ListItem, ListItemText, TextField} from '@mui/material';
+import {Autocomplete, Box, TextField} from '@mui/material';
 import {matchSorter} from 'match-sorter';
+import type {Ref} from 'react';
 import type {Label} from '../../models/label-set';
 
 type LabelSelectProps = {
@@ -7,26 +8,46 @@ type LabelSelectProps = {
     labels: Label[];
     value?: Label;
     onChange: (label?: Label) => void;
+    colorOf?: (name: string) => string;
+    inputRef?: Ref<HTMLInputElement>;
+    isRequired?: boolean;
+    isMissing?: boolean;
 };
 
-export function LabelSelect({title, labels, value, onChange}: LabelSelectProps) {
+export function LabelSelect({
+    title, labels, value, onChange, colorOf, inputRef, isRequired = false, isMissing = false
+}: LabelSelectProps) {
     return (
         <Autocomplete
+            size="small"
+            fullWidth
             blurOnSelect
-            sx={{width: 300}}
+            openOnFocus
+            disableClearable={isRequired}
             options={labels}
             value={value ?? null}
             onChange={(_, label) => onChange(label ?? undefined)}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
+            // Annotations only know the names of their labels.
+            isOptionEqualToValue={(a, b) => a.name === b.name}
             getOptionLabel={label => label.name}
             getOptionKey={label => label.id}
             filterOptions={(options, {inputValue}) => matchSorter(options, inputValue, {keys: ['name', 'altName']})}
-            renderInput={params => <TextField {...params} label={title}/>}
+            renderInput={params => (
+                <TextField {...params} label={title} inputRef={inputRef} error={isMissing} focused={isMissing || undefined}/>
+            )}
             renderOption={({key, ...props}, label) => (
-                <ListItem key={key} {...props}>
-                    <ListItemText primary={label.name} secondary={label.altName}/>
-                </ListItem>
+                <Box key={key} component="li" {...props} sx={{gap: 1}}>
+                    {colorOf && <LabelDot color={colorOf(label.name)}/>}
+                    <span>
+                        {label.name}
+                        <Box component="small" sx={{display: 'block', color: 'text.secondary'}}>{label.altName}</Box>
+                    </span>
+                </Box>
             )}
         />
     );
+}
+
+export function LabelDot({color}: {color: string}) {
+    return <Box component="span" sx={{flex: 'none', width: 10, height: 10, borderRadius: '50%', bgcolor: color}}/>;
 }

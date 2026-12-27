@@ -9,7 +9,7 @@ import {features} from '../../settings';
 import {navigateTo} from '../../utils/browser';
 import {useReportErrors} from '../error-toast';
 
-export function Navigation() {
+export function Navigation({isFullWidth = false}: {isFullWidth?: boolean}) {
     const {data: user} = useGetSessionQuery();
     const [expanded, setExpanded] = useState(false);
 
@@ -23,14 +23,14 @@ export function Navigation() {
 
     return (
         <Navbar
-            className="navigation mb-3"
+            className={isFullWidth ? 'navigation' : 'navigation mb-3'}
             data-bs-theme="dark"
             expand="sm"
             expanded={expanded}
             onToggle={setExpanded}
             onSelect={() => setExpanded(false)}
         >
-            <Container>
+            <Container fluid={isFullWidth}>
                 <Navbar.Brand as={Link} to="/">Oriolix</Navbar.Brand>
                 <Navbar.Toggle aria-controls="navigation"/>
                 <Navbar.Collapse id="navigation">

@@ -1,226 +1,317 @@
-import {Box} from '@mui/material';
-import {useMemo, useRef, useState} from 'react';
+import {Box, Tab, Tabs, ThemeProvider} from '@mui/material';
+import {useCallback, useMemo, useRef, useState} from 'react';
+import {Container} from 'react-bootstrap';
 import {useParams} from 'react-router';
-import {useReportErrors} from '../../components/error-toast';
 import {QueryResult} from '../../components/query-result';
 import {type Hotkeys, useHotkeys} from '../../hooks/use-hotkeys';
+import {useStoredState} from '../../hooks/use-stored-state';
 import type {Annotation} from '../../models/annotation';
 import type {AudioFile} from '../../models/audio-file';
 import type {Label} from '../../models/label-set';
-import {
-    useAddAnnotationMutation, useDeleteAnnotationMutation, useGetAnnotationsQuery, useGetFileQuery,
-    useGetProjectLabelsQuery
-} from '../../services/api';
+import type {Classification} from '../../models/network';
+import {useGetFileQuery, useGetProjectLabelsQuery} from '../../services/api';
 import {downloads} from '../../services/urls';
-import {colors, features} from '../../settings';
-import {AnnotationTable} from './annotation-table';
-import {ClassificationTable, isConfident, toTick, useClassification} from './classification';
-import {cssFilter, defaultImageSettings, ThresholdFilter} from './image-filter';
+import {features} from '../../settings';
+import {AnnotationDetails, AnnotationPanel} from './annotation-panel';
+import {ClassificationLane, ClassificationPanel, isConfident, useClassification} from './classification';
+import {ColorFilter, colorFilter, type ColorMapName, colorMaps, type Levels} from './color-map';
+import {ColorsMenu} from './colors-menu';
+import {ControlBar} from './control-bar';
+import {HelpDialog} from './help-dialog';
 import {LabelSelect} from './label-select';
-import {ModeMenu} from './mode-menu';
-import {type Mode, modeEntries, modes} from './modes';
-import {PlayButton} from './play-button';
+import {Overview} from './overview';
 import {Spectrogram} from './spectrogram';
-import {type Tick, TimeLine} from './time-line';
-import {Toolbar} from './toolbar';
-import {UsageInfo} from './usage-info';
-import {type Bounds, initialViewport, type Range, timeRange, type Viewport, widen} from './viewport';
+import {labelColor, workspaceTheme} from './theme';
+import {ToolRail} from './tool-rail';
+import {type Tool, toolEntries, tools} from './tools';
+import {useAnnotations, useLabelIndex} from './use-annotations';
+import {usePlayer} from './use-player';
+import {type Axes, type Bounds, initialViewport, type Range, reveal, timeRange, widen, zoom} from './viewport';
 
-const noAnnotations: Annotation[] = [];
+const zoomStep = 1.5;
+const allLevels: Levels = [0, 255];
 
 export default function AnnotationScreen() {
     const {projectId, fileId} = useParams() as {projectId: string; fileId: string};
     const {currentData, error} = useGetFileQuery({projectId, fileId});
+    const isReady = currentData?.status === 'Ready' && currentData.duration && currentData.sampleRate;
 
+    if (isReady) {
+        return (
+            <ThemeProvider theme={workspaceTheme}>
+                <Workspace
+                    key={currentData.id}
+                    file={currentData}
+                    duration={currentData.duration!}
+                    maxFrequency={currentData.sampleRate! / 2}
+                />
+            </ThemeProvider>
+        );
+    }
     return (
-        <QueryResult query={{data: currentData, error}}>
-            {file => (
-                <>
-                    <h1>{file.name}</h1>
-                    {file.status === 'Ready' && file.duration && file.sampleRate ? (
-                        <AnnotationEditor
-                            key={file.id}
-                            file={file}
-                            duration={file.duration}
-                            maxFrequency={file.sampleRate / 2}
-                        />
-                    ) : (
+        <Container className="mt-3">
+            <QueryResult query={{data: currentData, error}}>
+                {file => (
+                    <>
+                        <h1>{file.name}</h1>
                         <p>
                             {file.status === 'Failed'
                                 ? 'This file could not be processed.'
                                 : 'This file is still being processed.'}
                         </p>
-                    )}
-                </>
-            )}
-        </QueryResult>
+                    </>
+                )}
+            </QueryResult>
+        </Container>
     );
 }
 
-type AnnotationEditorProps = Bounds & {file: AudioFile};
-type Selection = {type: 'annotation' | 'classification'; id: string; range: Range};
-
-function AnnotationEditor({file, duration, maxFrequency}: AnnotationEditorProps) {
-    const fileId = file.id;
+function Workspace({file, duration, maxFrequency}: Bounds & {file: AudioFile}) {
+    const {id: fileId, projectId} = file;
     const bounds = useMemo(() => ({duration, maxFrequency}), [duration, maxFrequency]);
     const [viewport, setViewport] = useState(() => initialViewport(bounds));
-    const [imageSettings, setImageSettings] = useState(defaultImageSettings);
-    const playbackBar = useRef<HTMLDivElement>(null);
-    const reportErrors = useReportErrors();
+    const [colorMap, setColorMap] = useStoredState<ColorMapName>(
+        'spectrogram-colors', 'oriole', value => Object.hasOwn(colorMaps, value));
+    const [levels, setLevels] = useState(allLevels);
 
-    const {data: labels} = useGetProjectLabelsQuery(file.projectId);
+    const audio = useRef<HTMLAudioElement>(null);
+    const playbackBar = useRef<HTMLDivElement>(null);
+    const player = usePlayer({audioRef: audio, barRef: playbackBar, from: viewport.minT, to: viewport.maxT});
+
+    const {data: labels} = useGetProjectLabelsQuery(projectId);
+    const labelIndex = useLabelIndex(labels);
+    const colorOf = useCallback((name: string) => labelColor(labelIndex.get(name) ?? -1), [labelIndex]);
     const [primaryLabel, setPrimaryLabel] = useState<Label>();
     const [secondaryLabel, setSecondaryLabel] = useState<Label>();
+    const labelInput = useRef<HTMLInputElement>(null);
 
-    const [requestedMode, setMode] = useState<Mode>('navigate');
-    const canDraw = primaryLabel !== undefined;
-    const mode = modes[requestedMode].tool && !canDraw ? 'navigate' : requestedMode;
+    const [tool, setTool] = useState<Tool>('select');
+    const isLabelMissing = tool !== 'select' && !primaryLabel;
+    const chooseTool = (newTool: Tool) => {
+        setTool(newTool);
+        if (newTool !== 'select' && !primaryLabel) labelInput.current?.focus();
+    };
 
+    const {annotations: allAnnotations, add, edit, remove, undo} = useAnnotations({projectId, fileId}, labels);
     const [showAll, setShowAll] = useState(true);
-    const {data: allAnnotations = noAnnotations} = useGetAnnotationsQuery({projectId: file.projectId, fileId});
     const annotations = useMemo(
-        () => (showAll ? allAnnotations : allAnnotations.filter(annotation => annotation.isOwned)),
+        () => (showAll ? allAnnotations : allAnnotations.filter(({isOwned}) => isOwned)),
         [allAnnotations, showAll]
     );
-    const [addAnnotation] = useAddAnnotationMutation();
-    const [deleteAnnotation] = useDeleteAnnotationMutation();
-    const remove = ({id}: Annotation) => void reportErrors(deleteAnnotation({fileId, id}).unwrap());
-    const lastOwn = allAnnotations.findLast(annotation => annotation.isOwned);
+    const inOrder = useMemo(
+        () => annotations
+            .map(annotation => ({annotation, start: timeRange(annotation.points).min}))
+            .sort((a, b) => a.start - b.start)
+            .map(({annotation}) => annotation),
+        [annotations]
+    );
 
     const {classify, isRunning, classifications: allClassifications} = useClassification(fileId);
     const classifications = useMemo(() => allClassifications.filter(isConfident), [allClassifications]);
 
-    const [selection, setSelection] = useState<Selection>();
-    const [follow, setFollow] = useState<Selection['type']>();
-    const showRange = ({min, max}: Range) => setViewport({minT: min, maxT: max, minF: 0, maxF: maxFrequency});
-    const select = (newSelection: Selection) => {
-        setSelection(newSelection);
-        if (follow === newSelection.type) showRange(widen(newSelection.range, 2, duration));
+    const [selectedId, setSelectedId] = useState<string>();
+    const selected = annotations.find(({id}) => id === selectedId);
+    const show = (range: Range) => setViewport(current => reveal(current, range, bounds));
+    const select = (annotation: Annotation) => {
+        setSelectedId(annotation.id);
+        show(timeRange(annotation.points));
     };
-    const tableProps = (type: Selection['type']) => ({
-        selectedId: selection?.type === type ? selection.id : undefined,
-        follow: follow === type,
-        onFollowChange: (isFollowing: boolean) => {
-            setFollow(isFollowing ? type : undefined);
-            if (isFollowing && selection?.type === type) showRange(widen(selection.range, 2, duration));
-        }
-    });
+    const selectClassification = ({id, fromTime, toTime}: Classification) => {
+        setSelectedId(id);
+        show({min: fromTime, max: toTime});
+    };
+    const step = (direction: 1 | -1) => {
+        const index = inOrder.findIndex(({id}) => id === selectedId);
+        // Without a selection it starts with what is visible.
+        const next = index >= 0
+            ? inOrder[index + direction]
+            : inOrder.find(({points}) => timeRange(points).max > viewport.minT);
+        if (next) select(next);
+    };
 
-    const ticks = useMemo<Tick[]>(
-        () => [
-            ...annotations.map(({id, points, primaryLabel, annotatorFullName}) => ({
-                id,
-                ...timeRange(points),
-                tooltip: `${primaryLabel.name} (annotated by ${annotatorFullName})`,
-                color: colors.ownAnnotation
-            })),
-            ...classifications.map(toTick)
-        ],
-        [annotations, classifications]
-    );
+    const zoomBy = (axes: Axes, direction: 1 | -1) => setViewport(current =>
+        zoom(current, zoomStep ** -direction, {x: 0.5, y: 0.5}, axes, bounds));
+    const reset = () => setViewport(initialViewport(bounds));
+    const zoomTo = ({points}: Annotation) => {
+        const range = timeRange(points);
+        const {min, max} = widen(range, 3 * (range.max - range.min), duration);
+        setViewport(current => zoom({...current, minT: min, maxT: max}, 1, {x: 0.5, y: 0.5}, 'time', bounds));
+    };
 
-    const setTime = ({min, max}: Range) => setViewport(current => ({...current, minT: min, maxT: max}));
-
-    const hotkeys: Hotkeys = {'ctrl+z': lastOwn && (() => remove(lastOwn))};
-    for (const [name, {hotkey, tool}] of modeEntries) {
-        if (!tool || canDraw) hotkeys[hotkey] = () => setMode(name);
-    }
+    const removeSelected = selected?.isOwned ? () => void remove(selected) : undefined;
+    const hotkeys: Hotkeys = {
+        'ctrl+z': undo,
+        Delete: removeSelected,
+        Backspace: removeSelected,
+        ' ': player.toggle,
+        ArrowLeft: () => player.step(-1),
+        ArrowRight: () => player.step(1),
+        '+': () => zoomBy('time', 1),
+        '-': () => zoomBy('time', -1),
+        '0': reset,
+        ',': () => step(-1),
+        '.': () => step(1)
+    };
+    for (const [name, {hotkey}] of toolEntries) hotkeys[hotkey] = () => chooseTool(name);
     useHotkeys(hotkeys);
 
-    return (
-        <>
-            <ModeMenu canDraw={canDraw} onModeChange={setMode} onRevert={lastOwn && (() => remove(lastOwn))}>
-                <Toolbar
-                    mode={mode}
-                    onReset={() => setViewport(initialViewport(bounds))}
-                    imageSettings={imageSettings}
-                    onImageSettingsChange={setImageSettings}
-                    playButton={
-                        <PlayButton
-                            src={downloads.audio(fileId)}
-                            from={viewport.minT}
-                            to={viewport.maxT}
-                            barRef={playbackBar}
-                        />
-                    }
-                    labelSelects={
-                        <>
-                            <LabelSelect
-                                title="Primary Label"
-                                labels={labels?.primary ?? []}
-                                value={primaryLabel}
-                                onChange={setPrimaryLabel}
-                            />
-                            {!!labels?.secondary?.length && (
-                                <LabelSelect
-                                    title="Secondary Label"
-                                    labels={labels.secondary}
-                                    value={secondaryLabel}
-                                    onChange={setSecondaryLabel}
-                                />
-                            )}
-                        </>
-                    }
-                />
-                <ThresholdFilter threshold={imageSettings.threshold}/>
-                <Spectrogram
-                    fileId={fileId}
-                    bounds={bounds}
-                    viewport={viewport}
-                    onViewportChange={setViewport}
-                    annotations={annotations}
-                    mode={mode}
-                    onDraw={points => reportErrors(
-                        addAnnotation({
-                            fileId,
-                            points,
-                            primaryLabelId: primaryLabel!.id,
-                            secondaryLabelId: secondaryLabel?.id
-                        }).unwrap()
-                    )}
-                    onDelete={remove}
-                    imageFilter={cssFilter(imageSettings)}
-                    lineColor={imageSettings.isInverted ? '#000' : '#fff'}
-                    playbackBarRef={playbackBar}
-                />
-                <Box sx={{mr: '98px'}}>
-                    <TimeLine ticks={ticks} start={viewport.minT} end={viewport.maxT} maxTickWidth={2}/>
-                    <TimeLine
-                        ticks={ticks}
-                        start={0}
-                        end={duration}
-                        maxTickWidth={0.5}
-                        onTickClick={({min, max}) => setTime(widen({min, max}, 5, duration))}
-                        frame={{min: viewport.minT, max: viewport.maxT}}
-                        onFrameMove={start => setTime(frameAt(start, viewport, duration))}
-                    />
-                </Box>
-            </ModeMenu>
-            <Box sx={{display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 2}}>
-                <AnnotationTable
-                    {...tableProps('annotation')}
-                    fileId={fileId}
-                    annotations={annotations}
-                    onSelect={({id, points}) => select({type: 'annotation', id, range: timeRange(points)})}
-                    showAll={showAll}
-                    onShowAllChange={setShowAll}
-                />
-                {features.classification && (
-                    <ClassificationTable
-                        {...tableProps('classification')}
-                        classifications={classifications}
-                        isRunning={isRunning}
-                        onClassify={classify}
-                        onSelect={({id, fromTime, toTime}) =>
-                            select({type: 'classification', id, range: {min: fromTime, max: toTime}})}
-                    />
-                )}
-            </Box>
-            <UsageInfo/>
-        </>
-    );
-}
+    const [tab, setTab] = useState<'annotations' | 'classifier'>('annotations');
 
-function frameAt(start: number, {minT, maxT}: Viewport, duration: number): Range {
-    return widen({min: start, max: start + maxT - minT}, 0, duration);
+    return (
+        <Box
+            sx={{
+                flex: 1, minHeight: 540, display: 'flex', flexDirection: 'column', gap: 1.5, p: 1.5,
+                bgcolor: 'background.default', color: 'text.primary', colorScheme: 'dark', overflowX: 'clip'
+            }}
+        >
+            <audio ref={audio} src={downloads.audio(fileId)} preload="metadata"/>
+            <ControlBar
+                title={file.name}
+                backTo={`/projects/${projectId}/files`}
+                isPlaying={player.isPlaying}
+                onPlay={player.toggle}
+                onZoom={zoomBy}
+                onReset={reset}
+                labels={
+                    <>
+                        <LabelSelect
+                            title={isLabelMissing ? 'Choose a label first' : 'Label for new annotations'}
+                            labels={labels?.primary ?? []}
+                            value={primaryLabel}
+                            onChange={setPrimaryLabel}
+                            colorOf={colorOf}
+                            inputRef={labelInput}
+                            isMissing={isLabelMissing}
+                        />
+                        {!!labels?.secondary?.length && (
+                            <LabelSelect
+                                title="Secondary label"
+                                labels={labels.secondary}
+                                value={secondaryLabel}
+                                onChange={setSecondaryLabel}
+                            />
+                        )}
+                    </>
+                }
+                menus={
+                    <>
+                        <ColorsMenu
+                            value={{name: colorMap, levels}}
+                            onChange={colors => {
+                                setColorMap(colors.name);
+                                setLevels(colors.levels);
+                            }}
+                        />
+                        <HelpDialog/>
+                    </>
+                }
+            />
+            <ColorFilter name={colorMap} levels={levels}/>
+            <Box
+                sx={{
+                    flex: 1,
+                    minHeight: 0,
+                    display: 'grid',
+                    gap: 1.5,
+                    gridTemplateColumns: {xs: 'minmax(0, 1fr)', md: 'auto minmax(0, 1fr) 300px'},
+                    gridTemplateRows: {md: 'minmax(0, 1fr)'}
+                }}
+            >
+                <ToolRail tool={tool} onToolChange={chooseTool} onUndo={undo}/>
+                <Box sx={{display: 'flex', flexDirection: 'column', gap: 1, minHeight: {xs: 420, md: 0}}}>
+                    {classifications.length > 0 && (
+                        <ClassificationLane
+                            classifications={classifications}
+                            viewport={viewport}
+                            selectedId={selectedId}
+                            onSelect={selectClassification}
+                        />
+                    )}
+                    <Spectrogram
+                        fileId={fileId}
+                        bounds={bounds}
+                        viewport={viewport}
+                        onViewportChange={setViewport}
+                        annotations={annotations}
+                        colorOf={colorOf}
+                        selectedId={selectedId}
+                        onSelect={setSelectedId}
+                        tool={tool}
+                        drawingColor={primaryLabel && colorOf(primaryLabel.name)}
+                        onLabelMissing={() => labelInput.current?.focus()}
+                        onDraw={points => add({points, primaryLabel: primaryLabel!, secondaryLabel})}
+                        onEdit={(annotation, points) => void edit(annotation, {points})}
+                        onSeek={player.seek}
+                        imageFilter={colorFilter}
+                        playbackBarRef={playbackBar}
+                    />
+                    <Overview
+                        annotations={annotations}
+                        colorOf={colorOf}
+                        bounds={bounds}
+                        visible={{min: viewport.minT, max: viewport.maxT}}
+                        onMove={start => setViewport(current => {
+                            const length = current.maxT - current.minT;
+                            const {min, max} = widen({min: start, max: start + length}, 0, duration);
+                            return {...current, minT: min, maxT: max};
+                        })}
+                    />
+                    <Box sx={{fontSize: 12, color: isLabelMissing ? 'error.main' : 'text.secondary', pl: '62px'}}>
+                        {isLabelMissing ? 'Choose a label first. ' : ''}{tools[tool].hint}
+                        <Box component="span" sx={{'@media (pointer: coarse)': {display: 'none'}}}>
+                            {' '}Ctrl + scroll zooms, Shift + scroll moves.
+                        </Box>
+                    </Box>
+                </Box>
+                <Box
+                    component="aside"
+                    sx={{
+                        display: 'flex', flexDirection: 'column', minHeight: 0, height: {xs: 520, md: 'auto'},
+                        bgcolor: 'background.paper', borderRadius: 2, overflow: 'hidden'
+                    }}
+                >
+                    {features.classification && (
+                        <Tabs
+                            value={tab}
+                            onChange={(_, value) => setTab(value)}
+                            variant="fullWidth"
+                            sx={{borderBottom: 1, borderColor: 'divider', flex: 'none'}}
+                        >
+                            <Tab value="annotations" label="Annotations" sx={{textTransform: 'none'}}/>
+                            <Tab value="classifier" label="Classifier" sx={{textTransform: 'none'}}/>
+                        </Tabs>
+                    )}
+                    {selected && (
+                        <AnnotationDetails
+                            key={selected.id}
+                            annotation={selected}
+                            labels={labels}
+                            colorOf={colorOf}
+                            onChange={change => void edit(selected, change)}
+                            onDelete={() => void remove(selected)}
+                            onZoom={() => zoomTo(selected)}
+                        />
+                    )}
+                    {tab === 'annotations' ? (
+                        <AnnotationPanel
+                            annotations={inOrder}
+                            colorOf={colorOf}
+                            selectedId={selectedId}
+                            onSelect={select}
+                            showAll={showAll}
+                            onShowAllChange={setShowAll}
+                        />
+                    ) : (
+                        <ClassificationPanel
+                            classifications={classifications}
+                            isRunning={isRunning}
+                            onClassify={classify}
+                            selectedId={selectedId}
+                            onSelect={selectClassification}
+                        />
+                    )}
+                </Box>
+            </Box>
+        </Box>
+    );
 }

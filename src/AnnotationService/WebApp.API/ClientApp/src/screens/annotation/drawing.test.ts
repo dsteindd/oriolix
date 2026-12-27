@@ -2,37 +2,39 @@ import {describe, expect, it} from 'vitest';
 import {type DrawingAction, drawingReducer, type DrawingTool, emptyDrawing, finish, preview} from './drawing';
 
 const at = (time: number, frequency: number) => ({time, frequency});
+const action = (type: 'press' | 'move' | 'release') =>
+    (time: number, frequency: number): DrawingAction => ({type, point: at(time, frequency)});
+const [press, move, release] = [action('press'), action('move'), action('release')];
 const run = (tool: DrawingTool, ...actions: DrawingAction[]) =>
-    actions.reduce((drawing, action) => drawingReducer(tool, drawing, action), emptyDrawing);
-const click = (time: number, frequency: number): DrawingAction => ({type: 'click', point: at(time, frequency)});
-const move = (time: number, frequency: number): DrawingAction => ({type: 'move', point: at(time, frequency)});
+    actions.reduce((drawing, next) => drawingReducer(tool, drawing, next), emptyDrawing);
 
 describe('drawing', () => {
-    it('makes a rectangle out of two opposite corners', () => {
-        const drawing = run('rectangle', click(3, 100), click(1, 500), click(9, 9));
+    it('drags a rectangle from one corner to the opposite one', () => {
+        const drawing = run('rectangle', move(9, 9), press(3, 100), move(2, 200), move(1, 500), release(1, 500), move(9, 9));
         expect(finish('rectangle', drawing)).toEqual([at(1, 100), at(1, 500), at(3, 500), at(3, 100)]);
+        expect(preview('rectangle', drawing)).toHaveLength(4);
     });
 
-    it('previews a rectangle up to the pointer', () => {
-        const drawing = run('rectangle', click(1, 100), move(2, 200));
+    it('does not make a rectangle out of a click', () => {
+        const drawing = run('rectangle', press(1, 1), release(1, 1));
         expect(finish('rectangle', drawing)).toBeUndefined();
-        expect(preview('rectangle', drawing).outline).toHaveLength(4);
-        expect(preview('rectangle', emptyDrawing).outline).toEqual([]);
+        expect(preview('rectangle', drawing)).toEqual([]);
     });
 
-    it('needs three clicks for a polygon', () => {
-        const line = run('polygon', click(1, 1), click(2, 2));
+    it('adds a corner to a polygon with every click', () => {
+        const line = run('polygon', move(0, 0), press(1, 1), release(1, 1), move(2, 2), press(2, 2), release(2, 2));
         expect(finish('polygon', line)).toBeUndefined();
-        expect(finish('polygon', drawingReducer('polygon', line, click(3, 1)))).toHaveLength(3);
+        const next = drawingReducer('polygon', line, move(3, 1));
+        expect(preview('polygon', next)).toEqual([at(1, 1), at(2, 2), at(3, 1)]);
+        expect(finish('polygon', drawingReducer('polygon', next, press(3, 1)))).toHaveLength(3);
     });
 
     it('collects lasso points only while the pointer is pressed', () => {
-        const drawing = run(
-            'lasso',
-            move(0, 0),
-            {type: 'press', point: at(1, 1)}, move(2, 2), move(3, 2), move(3, 1),
-            {type: 'release', point: at(3, 1)}, move(9, 9), click(9, 9)
-        );
-        expect(finish('lasso', drawing)).toEqual([at(1, 1), at(2, 2), at(3, 2), at(3, 1)]);
+        const drawing = run('lasso', move(0, 0), press(1, 1), move(2, 2), move(3, 2), release(3, 2), move(9, 9));
+        expect(finish('lasso', drawing)).toEqual([at(1, 1), at(2, 2), at(3, 2)]);
+    });
+
+    it('can be discarded', () => {
+        expect(run('polygon', press(1, 1), {type: 'reset'})).toEqual(emptyDrawing);
     });
 });

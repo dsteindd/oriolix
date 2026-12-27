@@ -1,5 +1,5 @@
 import {createApi} from '@reduxjs/toolkit/query/react';
-import type {Annotation, AnnotationInput} from '../models/annotation';
+import type {Annotation, AnnotationChange, NewAnnotation} from '../models/annotation';
 import type {AudioFile, AudioFileInput} from '../models/audio-file';
 import type {LabelSet, LabelSetInput} from '../models/label-set';
 import type {ClassificationReport, Network, NetworkInput, NetworkUpload} from '../models/network';
@@ -106,22 +106,61 @@ export const api = createApi({
                 annotations.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
             providesTags: ['Annotation']
         }),
-        addAnnotation: build.mutation<void, AnnotationInput & {fileId: string}>({
-            query: ({fileId, ...body}) => ({url: `files/${fileId}/annotations`, method: 'POST', body}),
+        addAnnotation: build.mutation<{id: string}, FileKey & NewAnnotation>({
+            query: ({fileId, primaryLabel, secondaryLabel, points, confidence}) => ({
+                url: `files/${fileId}/annotations`,
+                method: 'POST',
+                body: {points, confidence, primaryLabelId: primaryLabel.id, secondaryLabelId: secondaryLabel?.id}
+            }),
+            async onQueryStarted({projectId, fileId, primaryLabel, secondaryLabel, points, confidence}, {dispatch, queryFulfilled}) {
+                try {
+                    const {data: {id}} = await queryFulfilled;
+                    // Already shown while the list is loaded again, so that the outline does not disappear in between.
+                    dispatch(api.util.updateQueryData('getAnnotations', {projectId, fileId}, annotations => {
+                        annotations.push({
+                            id, points, primaryLabel, secondaryLabel, confidence: confidence ?? 5,
+                            isOwned: true, annotatorFullName: '', createdAt: new Date().toISOString()
+                        });
+                    }));
+                } catch {
+                    // Whoever added the annotation shows the error.
+                }
+            },
             // The file list shows the number of annotations.
             invalidatesTags: ['Annotation', 'File']
         }),
-        deleteAnnotation: build.mutation<void, {fileId: string; id: string}>({
-            query: ({fileId, id}) => ({url: `files/${fileId}/annotations/${id}`, method: 'DELETE'}),
-            invalidatesTags: ['Annotation', 'File']
-        }),
-        changeConfidence: build.mutation<void, {fileId: string; id: string; confidence: number}>({
-            query: ({fileId, id, confidence}) => ({
-                url: `files/${fileId}/annotations/${id}/confidence`,
+        editAnnotation: build.mutation<void, FileKey & {id: string; change: AnnotationChange}>({
+            query: ({fileId, id, change: {points, primaryLabel, secondaryLabel, confidence}}) => ({
+                url: `files/${fileId}/annotations/${id}`,
                 method: 'PATCH',
-                body: {confidence}
+                body: {
+                    points,
+                    confidence,
+                    primaryLabelId: primaryLabel?.id,
+                    secondaryLabelId: secondaryLabel?.id,
+                    removeSecondaryLabel: secondaryLabel === null
+                }
             }),
+            onQueryStarted({projectId, fileId, id, change}, {dispatch, queryFulfilled}) {
+                const {secondaryLabel, ...others} = change;
+                const patch = dispatch(api.util.updateQueryData('getAnnotations', {projectId, fileId}, annotations => {
+                    const annotation = annotations.find(candidate => candidate.id === id);
+                    if (!annotation) return;
+                    Object.assign(annotation, others);
+                    if (secondaryLabel !== undefined) annotation.secondaryLabel = secondaryLabel ?? undefined;
+                }));
+                queryFulfilled.catch(patch.undo);
+            },
             invalidatesTags: ['Annotation']
+        }),
+        deleteAnnotation: build.mutation<void, FileKey & {id: string}>({
+            query: ({fileId, id}) => ({url: `files/${fileId}/annotations/${id}`, method: 'DELETE'}),
+            onQueryStarted({projectId, fileId, id}, {dispatch, queryFulfilled}) {
+                const patch = dispatch(api.util.updateQueryData('getAnnotations', {projectId, fileId}, annotations =>
+                    annotations.filter(annotation => annotation.id !== id)));
+                queryFulfilled.catch(patch.undo);
+            },
+            invalidatesTags: ['Annotation', 'File']
         }),
 
         // Label sets
@@ -230,7 +269,7 @@ export const {
     useGetAnnotationsQuery,
     useAddAnnotationMutation,
     useDeleteAnnotationMutation,
-    useChangeConfidenceMutation,
+    useEditAnnotationMutation,
     useGetLabelSetsQuery,
     useGetProjectLabelsQuery,
     useAddLabelSetMutation,

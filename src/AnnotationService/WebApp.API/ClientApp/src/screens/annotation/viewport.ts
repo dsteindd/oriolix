@@ -24,7 +24,7 @@ export type Position = {x: number; y: number};
 const maxVisibleTime = 60;
 const minVisibleTime = 0.05;
 const minVisibleMels = 20;
-const initialVisibleTime = 5;
+const initialVisibleTime = 10;
 
 /** The frequency axis is a mel scale, on which equal distances sound equally far apart. */
 export const toMel = (hertz: number) => 2595 * Math.log10(1 + hertz / 700);
@@ -75,12 +75,25 @@ export function widen({min, max}: Range, width: number, limit: number): Range {
     return moveInto({min: min - padding, max: max + padding}, limit);
 }
 
-export function timeRange(points: AnnotationPoint[]): Range {
+/** Moves a section to a range that is not completely visible. It only gets longer if the range does not fit. */
+export function reveal(viewport: Viewport, {min, max}: Range, {duration}: Bounds): Viewport {
+    const {minT, maxT} = viewport;
+    if (min >= minT && max <= maxT) return viewport;
+    const width = Math.min(Math.max(maxT - minT, 1.5 * (max - min)), maxVisibleTime);
+    const middle = (min + max) / 2;
+    const time = widen({min: middle, max: middle}, width, duration);
+    return {...viewport, minT: time.min, maxT: time.max};
+}
+
+export const timeRange = (points: AnnotationPoint[]) => rangeOf(points, 'time');
+export const frequencyRange = (points: AnnotationPoint[]) => rangeOf(points, 'frequency');
+
+function rangeOf(points: AnnotationPoint[], key: keyof AnnotationPoint): Range {
     let min = Infinity;
     let max = -Infinity;
-    for (const {time} of points) {
-        min = Math.min(min, time);
-        max = Math.max(max, time);
+    for (const point of points) {
+        min = Math.min(min, point[key]);
+        max = Math.max(max, point[key]);
     }
     return {min, max};
 }

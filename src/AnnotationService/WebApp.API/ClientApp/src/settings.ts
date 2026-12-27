@@ -1,7 +1,5 @@
 export const colors = {
-    primary: '#274275',
-    ownAnnotation: '#f00',
-    classification: '#00f'
+    primary: '#274275'
 };
 
 export const features = {

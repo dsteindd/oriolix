@@ -1,19 +1,22 @@
-import {Box, Typography} from '@mui/material';
-import {
-    memo, type PointerEvent, type Ref, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState
-} from 'react';
+import {Box} from '@mui/material';
+import {type PointerEvent, type Ref, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState} from 'react';
 import {useElementSize} from '../../hooks/use-element-size';
 import {useHotkeys} from '../../hooks/use-hotkeys';
 import type {Annotation, AnnotationPoint} from '../../models/annotation';
-import {formatFrequency, formatSeconds} from '../../utils/format';
-import {type Drawing, drawingReducer, type DrawingTool, emptyDrawing, finish, preview} from './drawing';
+import {
+    AnnotationShapes, AnnotationTags, boxAround, DrawingShape, EditHandles, toPixels, useVisibleAnnotations
+} from './annotation-shapes';
+import {FrequencyAxis, frequencyAxisWidth, GridLines, TimeAxis} from './axes';
+import {type Drawing, type DrawingAction, drawingReducer, emptyDrawing, finish} from './drawing';
+import {type Handle, handlesOf, move, reshape} from './editing';
 import {SpectrogramImage} from './spectrogram-image';
-import {type Mode, modes} from './modes';
-import {type Bounds, pan, timeRange, toPoint, toPosition, type Viewport, zoom} from './viewport';
+import type {Tool} from './tools';
+import {type Bounds, pan, toPoint, type Viewport, zoom} from './viewport';
 
-const height = 300;
-const wheelZoom = 0.99;
-const wheelPan = 0.01;
+// Pointers move a little during a click.
+const clickDistance = 4;
+const closingDistance = 10;
+const minDrawingSize = 4;
 
 type SpectrogramProps = {
     fileId: string;
@@ -21,41 +24,63 @@ type SpectrogramProps = {
     viewport: Viewport;
     onViewportChange: (viewport: Viewport) => void;
     annotations: Annotation[];
-    mode: Mode;
+    colorOf: (label: string) => string;
+    selectedId?: string;
+    onSelect: (id?: string) => void;
+    tool: Tool;
+    /** Of the label for new annotations. Without a label nothing can be drawn. */
+    drawingColor?: string;
+    onLabelMissing: () => void;
     /** Tells whether the annotation could be saved. */
     onDraw: (points: AnnotationPoint[]) => Promise<boolean>;
-    onDelete: (annotation: Annotation) => void;
-    imageFilter?: string;
-    lineColor: string;
+    onEdit: (annotation: Annotation, points: AnnotationPoint[]) => void;
+    onSeek: (time: number) => void;
+    imageFilter: string;
     /** The player moves this element by itself, so that playing audio does not render anything. */
     playbackBarRef: Ref<HTMLDivElement>;
 };
 
-type Size = {width: number; height: number};
-type Drag = {x: number; y: number; viewport: Viewport};
+/** What the pressed pointer does. */
+type Gesture = {x: number; y: number; hasMoved: boolean} & (
+    | {type: 'pan'; viewport: Viewport; clicked?: string}
+    | {type: 'edit'; annotation: Annotation; from: AnnotationPoint; handle?: Handle}
+);
 
 export function Spectrogram({
-    fileId, bounds, viewport, onViewportChange, annotations, mode, onDraw, onDelete, imageFilter, lineColor,
-    playbackBarRef
+    fileId, bounds, viewport, onViewportChange, annotations, colorOf, selectedId, onSelect, tool, drawingColor,
+    onLabelMissing, onDraw, onEdit, onSeek, imageFilter, playbackBarRef
 }: SpectrogramProps) {
     const [measureRef, size] = useElementSize();
     const surface = useRef<SVGSVGElement>(null);
     const [cursor, setCursor] = useState<AnnotationPoint>();
-    const [drag, setDrag] = useState<Drag>();
+    const [gesture, setGesture] = useState<Gesture>();
+    /** The annotation that is being changed, as it would be after releasing the pointer. */
+    const [edited, setEdited] = useState<Annotation>();
+    /** Outlines on their way to the server. */
+    const [saving, setSaving] = useState<AnnotationPoint[][]>([]);
 
-    const {tool} = modes[mode];
+    const drawingTool = tool === 'select' ? undefined : tool;
     const [drawing, dispatch] = useReducer(
-        (state: Drawing, action: Parameters<typeof drawingReducer>[2]) => drawingReducer(tool, state, action),
+        (state: Drawing, action: DrawingAction | {type: 'restore'; drawing: Drawing}) => {
+            if (action.type !== 'restore') return drawingReducer(drawingTool, state, action);
+            return state.vertices.length > 0 ? state : action.drawing;
+        },
         emptyDrawing
     );
-    const setDrawing = (newDrawing: Drawing) => dispatch({type: 'replace', drawing: newDrawing});
 
     // A new tool starts with a new drawing.
     const [lastTool, setLastTool] = useState(tool);
     if (tool !== lastTool) {
         setLastTool(tool);
-        setDrawing(emptyDrawing);
+        dispatch({type: 'reset'});
     }
+
+    const current = useMemo(
+        () => (edited ? annotations.map(annotation => (annotation.id === edited.id ? edited : annotation)) : annotations),
+        [annotations, edited]
+    );
+    const visible = useVisibleAnnotations(current, viewport);
+    const selected = visible.find(({id}) => id === selectedId);
 
     /** Also works outside of the spectrogram, where the pointer can get while it is pressed. */
     const positionOf = ({clientX, clientY}: {clientX: number; clientY: number}) => {
@@ -65,39 +90,60 @@ export function Spectrogram({
     };
     const pointOf = (event: {clientX: number; clientY: number}) => toPoint(positionOf(event), viewport);
 
-    const accept = async () => {
-        const points = tool && finish(tool, drawing);
+    const distance = (a: AnnotationPoint, b: AnnotationPoint) => {
+        const [[ax, ay], [bx, by]] = toPixels([a, b], viewport, size);
+        return Math.hypot(ax - bx, ay - by);
+    };
+
+    const accept = async (finished: Drawing) => {
+        const points = drawingTool && finish(drawingTool, finished);
+        dispatch({type: 'reset'});
         if (!points) return;
-        setDrawing(emptyDrawing);
-        if (!(await onDraw(points))) setDrawing(drawing);
+        const {left, right, top, bottom} = boxAround(toPixels(points, viewport, size));
+        if (right - left < minDrawingSize || bottom - top < minDrawingSize) return;
+
+        setSaving(outlines => [...outlines, points]);
+        const isSaved = await onDraw(points);
+        setSaving(outlines => outlines.filter(outline => outline !== points));
+        if (!isSaved) dispatch({type: 'restore', drawing: finished});
+    };
+
+    const cancel = () => {
+        dispatch({type: 'reset'});
+        setGesture(undefined);
+        setEdited(undefined);
+        if (drawing.vertices.length === 0 && !gesture) onSelect(undefined);
     };
 
     useHotkeys({
-        Enter: () => void accept(),
-        Escape: () => setDrawing(emptyDrawing)
+        // Without a drawing it still presses buttons.
+        Enter: drawing.vertices.length > 0 ? () => void accept(drawing) : undefined,
+        Escape: cancel
     });
 
     const handleWheel = useEffectEvent((event: WheelEvent) => {
-        // The page must not scroll or zoom. React could not prevent that, because its listener is passive.
-        event.preventDefault();
-
-        const {altKey, ctrlKey, shiftKey} = event;
+        const {ctrlKey, metaKey, shiftKey, altKey} = event;
+        // Some browsers count in lines.
+        const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
         // Browsers turn the wheel sideways while shift is pressed.
-        const isSideways = event.deltaX !== 0 && !shiftKey;
-        const direction = Math.sign(event.deltaY || event.deltaX);
-        if (altKey && ctrlKey) return;
+        const delta = (event.deltaY || event.deltaX) * unit;
+        const isSideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
 
-        if (altKey || isSideways) {
-            const amount = direction * wheelPan;
-            onViewportChange(altKey && shiftKey
-                ? pan(viewport, 0, amount, bounds)
-                : pan(viewport, -amount, 0, bounds));
-        } else if (ctrlKey || !shiftKey) {
-            const axes = !ctrlKey ? 'both' : shiftKey ? 'frequency' : 'time';
-            onViewportChange(zoom(viewport, wheelZoom ** -direction, positionOf(event), axes, bounds));
+        if (ctrlKey || metaKey) {
+            // Limited, because a mouse wheel sends large steps and a touchpad many small ones.
+            const factor = Math.exp(Math.min(Math.max(delta, -50), 50) * 0.005);
+            onViewportChange(zoom(viewport, factor, positionOf(event), shiftKey ? 'frequency' : 'time', bounds));
+        } else if (altKey && shiftKey) {
+            onViewportChange(pan(viewport, 0, -delta / size.height, bounds));
+        } else if (shiftKey || altKey || isSideways) {
+            onViewportChange(pan(viewport, (isSideways ? event.deltaX * unit : delta) / size.width, 0, bounds));
+        } else {
+            return; // The page scrolls as usual.
         }
+        event.preventDefault();
     });
 
+    // React could not prevent scrolling, because its listener is passive.
     useEffect(() => {
         const element = surface.current!;
         const listener = (event: WheelEvent) => handleWheel(event);
@@ -105,194 +151,178 @@ export function Spectrogram({
         return () => element.removeEventListener('wheel', listener);
     }, []);
 
+    const pressTool = (point: AnnotationPoint) => {
+        if (!drawingColor) {
+            onLabelMissing();
+            return;
+        }
+        const {vertices} = drawing;
+        if (drawingTool === 'polygon' && vertices.length > 0) {
+            // The second press of a double click finishes the outline as well.
+            const isRepeated = distance(vertices.at(-1)!, point) < clickDistance;
+            if (vertices.length > 2 && (isRepeated || distance(vertices[0], point) < closingDistance)) {
+                void accept(drawing);
+                return;
+            }
+            if (isRepeated) return;
+        }
+        dispatch({type: 'press', point});
+    };
+
     const handlePointerDown = (event: PointerEvent<SVGSVGElement>) => {
-        if (event.button !== 0) return;
-        if (mode === 'navigate' && event.altKey) {
-            event.currentTarget.setPointerCapture(event.pointerId);
-            setDrag({x: event.clientX, y: event.clientY, viewport});
-        } else if (tool === 'lasso') {
-            event.currentTarget.setPointerCapture(event.pointerId);
-            dispatch({type: 'press', point: pointOf(event)});
+        const isPanning = event.button === 1 || (event.button === 0 && event.altKey);
+        if (event.button !== 0 && !isPanning) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        const start = {x: event.clientX, y: event.clientY, hasMoved: false};
+        const point = pointOf(event);
+
+        if (!isPanning && drawingTool) {
+            pressTool(point);
+            return;
+        }
+
+        const target = event.target as Element;
+        const clicked = target.closest('[data-annotation]')?.getAttribute('data-annotation') ?? undefined;
+        const handle = target.closest('[data-handle]')?.getAttribute('data-handle');
+        if (!isPanning && selected?.isOwned && (handle || clicked === selected.id)) {
+            setGesture({
+                ...start,
+                type: 'edit',
+                annotation: selected,
+                from: point,
+                handle: handle ? handlesOf(selected.points)[Number(handle)] : undefined
+            });
+        } else {
+            setGesture({...start, type: 'pan', viewport, clicked: drawingTool ? selectedId : clicked});
         }
     };
+
+    const hasMoved = ({x, y, hasMoved: before}: Gesture, event: PointerEvent) =>
+        before || Math.hypot(event.clientX - x, event.clientY - y) >= clickDistance;
+
+    const editTo = (point: AnnotationPoint, {annotation, handle, from}: Gesture & {type: 'edit'}) =>
+        handle ? reshape(annotation.points, handle, point) : move(annotation.points, from, point, bounds);
 
     const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
         const point = pointOf(event);
         setCursor(point);
-        dispatch({type: 'move', point});
+        if (!gesture) {
+            dispatch({type: 'move', point});
+            return;
+        }
+        if (!hasMoved(gesture, event)) return;
+        if (!gesture.hasMoved) setGesture({...gesture, hasMoved: true});
 
-        if (drag && !event.altKey) {
-            setDrag(undefined);
-        } else if (drag) {
-            const byTime = (drag.x - event.clientX) / size.width;
-            const byFrequency = (event.clientY - drag.y) / size.height;
-            onViewportChange(pan(drag.viewport, byTime, byFrequency, bounds));
+        if (gesture.type === 'edit') {
+            setEdited({...gesture.annotation, points: editTo(point, gesture)});
+        } else {
+            const byTime = (gesture.x - event.clientX) / size.width;
+            const byFrequency = (event.clientY - gesture.y) / size.height;
+            onViewportChange(pan(gesture.viewport, byTime, byFrequency, bounds));
         }
     };
 
     const handlePointerUp = (event: PointerEvent<SVGSVGElement>) => {
-        setDrag(undefined);
-        dispatch({type: 'release', point: pointOf(event)});
+        const point = pointOf(event);
+        if (gesture) {
+            setGesture(undefined);
+            setEdited(undefined);
+            const isClick = !hasMoved(gesture, event);
+            if (gesture.type === 'pan' && isClick) onSelect(gesture.clicked);
+            if (gesture.type === 'edit' && !isClick) onEdit(gesture.annotation, editTo(point, gesture));
+        } else if (drawing.isPressed && drawingTool !== 'polygon') {
+            void accept(drawingReducer(drawingTool, drawing, {type: 'move', point}));
+        } else {
+            dispatch({type: 'release', point});
+        }
     };
+
+    const handlePointerCancel = () => {
+        setGesture(undefined);
+        setEdited(undefined);
+        if (drawingTool !== 'polygon') dispatch({type: 'reset'});
+    };
+
+    const shapes = {annotations: visible, viewport, size, selectedId, colorOf};
 
     return (
         <Box
             sx={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(0, 1fr) 90px',
-                columnGap: 1,
-                rowGap: 1
+                gridTemplateColumns: `${frequencyAxisWidth}px minmax(0, 1fr)`,
+                gridTemplateRows: 'minmax(0, 1fr) auto',
+                flex: 1,
+                minHeight: 320
             }}
         >
-            <div ref={measureRef} style={{position: 'relative', height, overflow: 'hidden'}}>
+            <FrequencyAxis viewport={viewport} length={size.height} cursor={cursor?.frequency}/>
+            <Box ref={measureRef} sx={{position: 'relative', overflow: 'hidden', borderRadius: 1, ml: '2px'}}>
                 <SpectrogramImage
                     fileId={fileId}
                     bounds={bounds}
                     viewport={viewport}
                     width={size.width}
-                    height={height}
+                    height={size.height}
                     filter={imageFilter}
                 />
-                <div
-                    ref={playbackBarRef}
-                    style={{position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: lineColor}}
-                />
-                <svg
+                <Box
+                    component="svg"
                     ref={surface}
-                    width="100%"
-                    height="100%"
                     role="img"
                     aria-label="Spectrogram"
-                    style={{position: 'absolute', inset: 0, touchAction: 'none', userSelect: 'none', cursor: tool && 'crosshair'}}
+                    sx={{
+                        position: 'absolute', inset: 0, width: '100%', height: '100%', userSelect: 'none',
+                        cursor: drawingTool ? 'crosshair' : gesture?.hasMoved ? 'grabbing' : 'grab',
+                        // Fingers can still scroll the page up and down where nothing is drawn.
+                        touchAction: drawingTool ? 'none' : 'pan-y',
+                        '& g:hover > .annotation-outline': {fillOpacity: 0.18}
+                    }}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}
                     onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerCancel}
                     onPointerLeave={() => setCursor(undefined)}
-                    onClick={event => dispatch({type: 'click', point: pointOf(event)})}
+                    // Browsers start to scroll with the middle button otherwise.
+                    onMouseDown={event => event.button === 1 && event.preventDefault()}
                     onContextMenu={event => {
-                        // Without a tool the right button opens the menu with all tools.
-                        if (!tool) return;
                         event.preventDefault();
-                        event.stopPropagation();
-                        void accept();
+                        if (drawing.vertices.length > 0) void accept(drawing);
                     }}
                 >
-                    <AnnotationShapes
-                        annotations={annotations}
-                        viewport={viewport}
-                        size={size}
-                        color={lineColor}
-                        onDelete={mode === 'delete' ? onDelete : undefined}
-                    />
-                    {tool && <DrawingShape {...{tool, drawing, viewport, size}} color={lineColor}/>}
-                </svg>
-            </div>
-            <Box
-                sx={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between'
-                }}
-            >
-                <Typography>{formatFrequency(viewport.maxF)}</Typography>
-                <Typography>{formatFrequency(viewport.minF)}</Typography>
+                    <GridLines viewport={viewport} {...size}/>
+                    <AnnotationShapes {...shapes} isSelectable={!drawingTool}/>
+                    {saving.map((points, index) => (
+                        <polygon
+                            key={index}
+                            points={toPixels(points, viewport, size).join(' ')}
+                            fill={drawingColor}
+                            fillOpacity={0.05}
+                            stroke={drawingColor}
+                            strokeWidth={1.5}
+                            pointerEvents="none"
+                        />
+                    ))}
+                    {selected?.isOwned && !drawingTool && (
+                        <EditHandles points={selected.points} viewport={viewport} size={size}/>
+                    )}
+                    {drawingTool && drawingColor && (
+                        <DrawingShape {...{drawing, viewport, size}} tool={drawingTool} color={drawingColor}/>
+                    )}
+                </Box>
+                <AnnotationTags {...shapes}/>
+                <Box
+                    ref={playbackBarRef}
+                    data-testid="playback-bar"
+                    sx={{
+                        position: 'absolute', top: 0, bottom: 0, width: 2, ml: '-1px', bgcolor: '#fff',
+                        boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.5)', pointerEvents: 'none'
+                    }}
+                />
             </Box>
-            <Box sx={{display: 'flex', justifyContent: 'space-between'}}>
-                <Typography>{formatSeconds(viewport.minT)}</Typography>
-                {cursor && (
-                    <Typography>
-                        (t, f) = ({formatSeconds(cursor.time)}, {formatFrequency(cursor.frequency)})
-                    </Typography>
-                )}
-                <Typography>{formatSeconds(viewport.maxT)}</Typography>
+            <span/>
+            <Box sx={{ml: '2px'}}>
+                <TimeAxis viewport={viewport} length={size.width} cursor={cursor?.time} onSeek={onSeek}/>
             </Box>
         </Box>
     );
-}
-
-type AnnotationShapesProps = {
-    annotations: Annotation[];
-    viewport: Viewport;
-    size: Size;
-    color: string;
-    /** Only given while annotations can be deleted by clicking on them. */
-    onDelete?: (annotation: Annotation) => void;
-};
-
-const AnnotationShapes = memo(function AnnotationShapes({
-    annotations, viewport, size, color, onDelete
-}: AnnotationShapesProps) {
-    const shapes = useMemo(
-        () => annotations
-            .map((annotation, index) => ({
-                annotation,
-                range: timeRange(annotation.points),
-                // Neighbours are less likely to cover each other's label this way.
-                isLabelOnTop: index % 2 === 0
-            }))
-            // The shortest are painted last, so that longer ones around them do not take their clicks.
-            .sort((a, b) => (b.range.max - b.range.min) - (a.range.max - a.range.min)),
-        [annotations]
-    );
-
-    return shapes
-        .filter(({range}) => range.max > viewport.minT && range.min < viewport.maxT)
-        .map(({annotation, isLabelOnTop}) => {
-            const pixels = toPixels(annotation.points, viewport, size);
-            const left = Math.min(...pixels.map(([x]) => x));
-            const rows = pixels.map(([, y]) => y);
-            const canDelete = onDelete !== undefined && annotation.isOwned;
-
-            return (
-                <g key={annotation.id} opacity={annotation.isOwned ? 1 : 0.5} pointerEvents="none">
-                    <polygon
-                        points={pixels.join(' ')}
-                        fill="none"
-                        stroke={color}
-                        strokeWidth={2}
-                        pointerEvents={canDelete ? 'all' : 'none'}
-                        cursor={canDelete ? 'pointer' : undefined}
-                        onClick={() => onDelete?.(annotation)}
-                    />
-                    <text
-                        x={left}
-                        y={isLabelOnTop ? Math.min(...rows) - 8 : Math.max(...rows) + 24}
-                        fill={color}
-                        fontFamily="serif"
-                        fontSize={16}
-                    >
-                        {annotation.primaryLabel.name}
-                    </text>
-                </g>
-            );
-        });
-});
-
-const dashes: Record<DrawingTool, string> = {rectangle: '5 15', polygon: '5 20', lasso: '2 5'};
-
-type DrawingShapeProps = {
-    tool: DrawingTool;
-    drawing: Drawing;
-    viewport: Viewport;
-    size: Size;
-    color: string;
-};
-
-function DrawingShape({tool, drawing, viewport, size, color}: DrawingShapeProps) {
-    const {line, outline} = preview(tool, drawing);
-    const pointsOf = (points: AnnotationPoint[]) => toPixels(points, viewport, size).join(' ');
-
-    return (
-        <g fill="none" stroke={color} strokeWidth={2} pointerEvents="none">
-            <polyline points={pointsOf(line)}/>
-            <polygon points={pointsOf(outline)} strokeDasharray={dashes[tool]}/>
-        </g>
-    );
-}
-
-function toPixels(points: AnnotationPoint[], viewport: Viewport, {width, height}: Size): [number, number][] {
-    return points.map(point => {
-        const {x, y} = toPosition(point, viewport);
-        return [x * width, y * height];
-    });
 }

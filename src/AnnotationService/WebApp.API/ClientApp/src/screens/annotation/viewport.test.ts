@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {initialViewport, pan, toPoint, toPosition, type Viewport, widen, zoom} from './viewport';
+import {initialViewport, pan, reveal, toPoint, toPosition, type Viewport, widen, zoom} from './viewport';
 
 const bounds = {duration: 100, maxFrequency: 22050};
 const viewport: Viewport = {minT: 10, maxT: 20, minF: 1000, maxF: 8000};
@@ -10,7 +10,7 @@ const expectClose = (actual: Viewport, expected: Viewport) => {
 
 describe('viewport', () => {
     it('starts with the first seconds and all frequencies', () => {
-        expect(initialViewport(bounds)).toEqual({minT: 0, maxT: 5, minF: 0, maxF: 22050});
+        expect(initialViewport(bounds)).toEqual({minT: 0, maxT: 10, minF: 0, maxF: 22050});
         expect(initialViewport({duration: 2, maxFrequency: 8000}).maxT).toBe(2);
     });
 
@@ -68,5 +68,12 @@ describe('viewport', () => {
         expect(widen({min: 0, max: 1}, 2, 100)).toEqual({min: 0, max: 2});
         expect(widen({min: 10, max: 15}, 2, 100)).toEqual({min: 10, max: 15});
         expect(widen({min: 0.5, max: 1}, 2, 1)).toEqual({min: 0, max: 1});
+    });
+
+    it('only moves to ranges that are not visible', () => {
+        expect(reveal(viewport, {min: 12, max: 19}, bounds)).toBe(viewport);
+        expectClose(reveal(viewport, {min: 50, max: 52}, bounds), {...viewport, minT: 46, maxT: 56});
+        expectClose(reveal(viewport, {min: 98, max: 99}, bounds), {...viewport, minT: 90, maxT: 100});
+        expectClose(reveal(viewport, {min: 40, max: 60}, bounds), {...viewport, minT: 35, maxT: 65});
     });
 });
